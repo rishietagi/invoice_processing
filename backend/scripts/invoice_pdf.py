@@ -58,6 +58,8 @@ class InvoiceSpec:
     bank_ifsc: str | None = None
     service_period: str | None = None
     notes: list[str] = field(default_factory=list)
+    layout: str = "modern"  # "modern" (default) or "classic": a different vendor's invoice format
+    vendor_state: str = "Karnataka (29)"  # printed on the classic layout
 
 
 _ONES = ("Zero One Two Three Four Five Six Seven Eight Nine Ten Eleven Twelve Thirteen Fourteen "
@@ -132,7 +134,7 @@ def render_scanned(spec: InvoiceSpec, dpi: int = 150, seed: int = 7) -> bytes:
     return out.getvalue()
 
 
-def render_invoice(spec: InvoiceSpec) -> bytes:
+def _render_modern(spec: InvoiceSpec) -> bytes:
     buffer = io.BytesIO()
     doc = SimpleDocTemplate(
         buffer, pagesize=A4, leftMargin=16 * mm, rightMargin=16 * mm, topMargin=14 * mm, bottomMargin=14 * mm,
@@ -243,5 +245,94 @@ def render_invoice(spec: InvoiceSpec) -> bytes:
         story += [Spacer(1, 6), Paragraph(note, ParagraphStyle("note", parent=small, textColor=grey))]
     story += [Spacer(1, 8), Paragraph("This is a computer-generated invoice.", ParagraphStyle("f", parent=small, textColor=grey))]
 
+    doc.build(story)
+    return buffer.getvalue()
+
+
+def render_invoice(spec: InvoiceSpec) -> bytes:
+    """Render a spec in its vendor's layout. Different layouts test that reading does not depend on format."""
+    return _render_classic(spec) if spec.layout == "classic" else _render_modern(spec)
+
+
+def _classic_date(value: str | None) -> str | None:
+    """'05-12-2026' -> '05 Dec 2026' (the classic layout prints dates differently)."""
+    if not value:
+        return value
+    from datetime import datetime
+    return datetime.strptime(value, "%d-%m-%Y").strftime("%d %b %Y")
+
+
+def _render_classic(spec: InvoiceSpec) -> bytes:
+    """A second vendor format: centred letterhead, 'Bill No.' / 'Your Order Ref.' labels, 'Particulars',
+    'Rs.' amounts, dates as '05 Dec 2026', and NO item-code column (lines must be matched by description)."""
+    from reportlab.lib.enums import TA_CENTER
+
+    buffer = io.BytesIO()
+    doc = SimpleDocTemplate(buffer, pagesize=A4, leftMargin=18 * mm, rightMargin=18 * mm, topMargin=16 * mm,
+                            bottomMargin=16 * mm, title=f"Bill {spec.invoice_number or ''}", author=spec.vendor_name)
+    styles = getSampleStyleSheet()
+    body = ParagraphStyle("body", parent=styles["Normal"], fontName="Times-Roman", fontSize=9.5, leading=12)
+    centre = ParagraphStyle("centre", parent=body, alignment=TA_CENTER)
+    head = ParagraphStyle("head", parent=centre, fontName="Times-Bold", fontSize=17, leading=21)
+    title = ParagraphStyle("title", parent=centre, fontName="Times-Bold", fontSize=12, leading=16)
+    right = ParagraphStyle("right", parent=body, alignment=TA_RIGHT)
+    rule = colors.HexColor("#333333")
+
+    story = [
+        Paragraph(spec.vendor_name.upper(), head),
+        Paragraph(spec.vendor_address, centre),
+        Paragraph(f"GSTIN: {spec.vendor_gstin} &nbsp;|&nbsp; State: {spec.vendor_state} &nbsp;|&nbsp; Ph: {spec.vendor_phone}", centre),
+        Spacer(1, 6),
+    ]
+    banner = Table([[Paragraph("INVOICE", title)]], colWidths=[174 * mm])
+    banner.setStyle(TableStyle([("LINEABOVE", (0, 0), (-1, 0), 1.2, rule), ("LINEBELOW", (0, 0), (-1, 0), 1.2, rule)]))
+    story += [banner, Spacer(1, 8)]
+
+    meta = [("Bill No.", spec.invoice_number), ("Bill Date", _classic_date(spec.invoice_date)),
+            ("Due By", _classic_date(spec.due_date)), ("Your Order Ref.", spec.po_number),
+            ("Service period", spec.service_period)]
+    meta_tbl = Table([[Paragraph(k + " :", body), Paragraph(f"<b>{v}</b>", body)] for k, v in meta if v],
+                     colWidths=[30 * mm, 46 * mm])
+    buyer = [Paragraph("<b>Buyer:</b>", body), Paragraph(BUYER["name"], body), Paragraph(BUYER["address"], body),
+             Paragraph(f"GSTIN: {BUYER['gstin']}", body)]
+    parties = Table([[buyer, meta_tbl]], colWidths=[98 * mm, 76 * mm])
+    parties.setStyle(TableStyle([("VALIGN", (0, 0), (-1, -1), "TOP")]))
+    story += [parties, Spacer(1, 10)]
+
+    rows = [["Sl.", "Particulars", "HSN/SAC", "Qty", "Unit", "Rate", "Taxable Amt"]]
+    for i, line in enumerate(spec.lines, start=1):
+        rows.append([str(i), Paragraph(line.description, body), line.hsn, f"{line.quantity.normalize():f}",
+                     line.uom, fmt_inr(line.rate), fmt_inr(line.amount)])
+    t = totals(spec)
+    rate = spec.gst_rate.normalize()
+    summary = [["", "Taxable Value", "", "", "", "", fmt_inr(t["subtotal"])]]
+    if spec.intra_state:
+        half = (spec.gst_rate / 2).normalize()
+        summary += [["", f"Add: CGST @ {half:f}%", "", "", "", "", fmt_inr(t["cgst"])],
+                    ["", f"Add: SGST @ {half:f}%", "", "", "", "", fmt_inr(t["sgst"])]]
+    else:
+        summary += [["", f"Add: IGST @ {rate:f}%", "", "", "", "", fmt_inr(t["igst"])]]
+    summary += [["", "INVOICE TOTAL (Rs.)", "", "", "", "", fmt_inr(t["total"])]]
+    table = Table(rows + summary, colWidths=[10 * mm, 70 * mm, 18 * mm, 14 * mm, 14 * mm, 22 * mm, 26 * mm])
+    last = len(rows) + len(summary) - 1
+    table.setStyle(TableStyle([
+        ("FONTNAME", (0, 0), (-1, -1), "Times-Roman"),
+        ("FONTSIZE", (0, 0), (-1, -1), 9.5),
+        ("FONTNAME", (0, 0), (-1, 0), "Times-Bold"),
+        ("GRID", (0, 0), (-1, len(rows) - 1), 0.6, rule),
+        ("BOX", (0, len(rows)), (-1, last), 0.6, rule),
+        ("ALIGN", (3, 0), (-1, -1), "RIGHT"),
+        ("FONTNAME", (0, last), (-1, last), "Times-Bold"),
+        ("LINEABOVE", (0, last), (-1, last), 0.8, rule),
+        ("VALIGN", (0, 0), (-1, -1), "MIDDLE"),
+    ]))
+    story += [table, Spacer(1, 6), Paragraph(f"<b>Amount chargeable (in words):</b> {amount_in_words(t['total'])}", body),
+              Spacer(1, 12)]
+    if spec.bank_account:
+        story.append(Paragraph(f"<b>Remit to:</b> {spec.bank_name}, A/c No. {spec.bank_account}, IFSC {spec.bank_ifsc}", body))
+    story += [Spacer(1, 18), Paragraph(f"for <b>{spec.vendor_name}</b>", right), Spacer(1, 22),
+              Paragraph("Proprietor / Authorised Signatory", right)]
+    for note in spec.notes:
+        story += [Spacer(1, 8), Paragraph(note, body)]
     doc.build(story)
     return buffer.getvalue()

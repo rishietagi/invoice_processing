@@ -53,6 +53,16 @@ def list_samples() -> dict:
     return {"items": _samples()[1]}
 
 
+@router.get("/samples/{file_name}")
+def download_sample(file_name: str) -> Response:
+    """Download a prepared invoice PDF. Only files listed in the manifest are served (no path traversal)."""
+    folder, manifest = _samples()
+    if file_name not in {s["file"] for s in manifest}:
+        raise HTTPException(404, f"No sample called {file_name}.")
+    return Response((folder / file_name).read_bytes(), media_type="application/pdf",
+                    headers={"Content-Disposition": f'attachment; filename="{file_name}"'})
+
+
 @router.post("/samples/{file_name}/runs", status_code=201)
 def run_sample(file_name: str) -> dict:
     folder, manifest = _samples()
@@ -101,6 +111,49 @@ def stats() -> dict:
             select(func.count(Run.id)).where(Run.system_verdict == "hold", Run.final_outcome == "approved"))
     return {"by_outcome": by_outcome, "top_reasons": [{"code": c, "runs": n} for c, n in reasons],
             "holds_released_by_reviewers": overrides}
+
+
+@router.get("/pos")
+def list_pos() -> dict:
+    """Purchase orders with their live balances: ordered, billed (from the append-only ledger), open,
+    and which invoice runs drew each line down."""
+    from sqlalchemy import text as sql_text
+    from sqlalchemy.orm import selectinload
+
+    with new_session() as session:
+        balances = {r.po_line_id: r for r in session.execute(sql_text(
+            "SELECT po_line_id, billed_qty, billed_value, open_qty, open_value FROM po_line_balances"))}
+        drawdowns: dict[int, list[dict]] = {}
+        for entry in session.scalars(select(LedgerEntry).order_by(LedgerEntry.id)):
+            drawdowns.setdefault(entry.po_line_id, []).append(
+                {"run_id": entry.run_id, "display_id": f"RUN-{entry.run_id:04d}", "quantity": entry.quantity,
+                 "value": entry.value, "posted_by": entry.posted_by})
+        pos = session.scalars(select(PurchaseOrder).options(selectinload(PurchaseOrder.lines))
+                              .order_by(PurchaseOrder.po_number)).all()
+        vendors = {v.id: v for v in session.scalars(select(Vendor))}
+        items = []
+        for po in pos:
+            lines = []
+            for pl in po.lines:
+                b = balances.get(pl.id)
+                lines.append({
+                    "line_no": pl.line_no, "item_code": pl.item_code, "description": pl.description,
+                    "billing_basis": pl.billing_basis, "uom": pl.uom, "unit_price": pl.unit_price, "gst_rate": pl.gst_rate,
+                    "ordered_qty": pl.quantity, "ordered_value": pl.line_value,
+                    "billed_qty": b.billed_qty if b else 0, "billed_value": b.billed_value if b else 0,
+                    "open_qty": b.open_qty if b else pl.quantity, "open_value": b.open_value if b else pl.line_value,
+                    "drawdowns": drawdowns.get(pl.id, []),
+                })
+            vendor = vendors.get(po.vendor_id)
+            items.append(jsonable({
+                "po_number": po.po_number, "status": po.status, "is_recurring": po.is_recurring,
+                "po_date": po.po_date, "buyer": po.buyer_name, "currency": po.currency,
+                "vendor": {"code": vendor.vendor_code, "name": vendor.legal_name, "status": vendor.status} if vendor else None,
+                "ordered_value": sum((l["ordered_value"] for l in lines), 0),
+                "billed_value": sum((l["billed_value"] for l in lines), 0),
+                "lines": lines,
+            }))
+        return {"items": items}
 
 
 @router.get("/runs/{run_id}/events")

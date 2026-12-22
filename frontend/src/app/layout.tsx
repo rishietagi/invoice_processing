@@ -13,7 +13,7 @@ const display = Newsreader({ variable: "--font-display-face", subsets: ["latin"]
 
 
 export const metadata: Metadata = {
-  title: "Countersign: invoice checks",
+  title: "Invoice Processor",
   description: "Every supplier invoice checked against its purchase order before it is paid.",
 };
 

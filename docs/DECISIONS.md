@@ -659,7 +659,7 @@ Revised, now passing every check:
 All text versions are ≥ 4.8:1 on paper.
 
 **Redesign pass (Rishi: "pretty basic, make it look nice, change the font, remove Meridian Retail"; creative decisions delegated):**
-- **Name:** **Countersign** (a countersignature is the second signature confirming a document is in order), with a stamp-and-tick logomark. "Meridian Retail" is removed from the UI; it remains only as the Bill-To company inside the test invoices.
+- **Name:** first "Countersign", then renamed by Rishi on 23 Dec to plain **Invoice Processor**. (The original draft had a stamp-and-tick logomark. "Meridian Retail" is removed from the UI; it remains only as the Bill-To company inside the test invoices.
 - **Fonts:**
   - **Newsreader** (serif, optical sizing) for headlines, verdicts and big amounts
   - **Manrope** (sans, tabular figures) for the UI

@@ -220,6 +220,33 @@ def test_happy_path_bank_matches():
     assert run(HAPPY).rule("BANK-MATCH")[0].outcome == "pass"
 
 
+# ---- Fresh invoices 08-10 (independent of the demo sequence) ---------------------------------
+
+SCAN_CLEAN = "08_scan_clean_kaveri_KPI-1203.pdf"
+RECURRING = "09_text_recurring_sunrise_SFS-2026-1207.pdf"
+BLOCKED = "10_text_blocked_zenith_ZPH-0871.pdf"
+
+
+def test_fresh_scanned_invoice_in_another_layout_approves():
+    ev = run_scan(SCAN_CLEAN)
+    assert ev.decision.verdict == "approve", [r.message for r in ev.decision.reasons]
+    match = ev.rule("LINE-MATCH")[0]
+    assert match.evidence["matches"][0]["method"] == "description"  # no item codes in this layout
+
+
+def test_fresh_recurring_service_invoice_approves_and_reads_classic_dates():
+    ev = run(RECURRING)
+    assert ev.decision.verdict == "approve", [r.message for r in ev.decision.reasons]
+    assert str(ev.invoice.invoice_date) == "2026-12-05"  # "05 Dec 2026" parsed day-first
+    assert any("service period" in r.message for r in ev.rule("DUP-CHECK"))
+
+
+def test_fresh_blocked_vendor_is_rejected():
+    ev = run(BLOCKED)
+    assert ev.decision.verdict == "reject"
+    assert blocking(ev) == {"VEN-BLOCKED"}
+
+
 # ---- EC-C ----------------------------------------------------------------------------------
 
 def test_ec_c_split_one_fits_the_po():

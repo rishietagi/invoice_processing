@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useRef, useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
 import { Check, FileUp, ScanLine } from "lucide-react";
 import { api, rupees, type Sample, type Verdict } from "@/lib/api";
@@ -17,10 +17,62 @@ const CHECKS = [
 
 const EXPECT: Record<Sample["expected"], Verdict> = { Approve: "approve", Hold: "hold", Reject: "reject" };
 
+type EdgeCase = {
+  name: string;
+  risk: string;
+  behaviour: string;
+  expected: Sample["expected"];
+  files: { file: string; label: string; needs?: string }[];
+};
+
+// The four edge cases this build is designed around (DECISIONS.md D-008), each with its test file.
+const EDGE_CASES: EdgeCase[] = [
+  {
+    name: "Disguised duplicate",
+    risk: "Paying the same invoice twice, the most common way AP loses money.",
+    behaviour: "The same invoice re-sent as “INV42” instead of “INV-0042” is rejected. A re-bill of the identical amount under a new number is held for a person to compare.",
+    expected: "Reject",
+    files: [
+      { file: "02_dup_disguised_apex_INV42.pdf", label: "Re-sent as INV42", needs: "Run invoice 1 first" },
+      { file: "03_dup_suspect_apex_AOS-2026-118.pdf", label: "Same amount, new number", needs: "Run invoice 1 first" },
+    ],
+  },
+  {
+    name: "Split invoices that overrun the PO",
+    risk: "Each invoice looks fine on its own, but together they bill more than was ordered.",
+    behaviour: "The second delivery is held: 60 laptops billed when only 40 are left on the PO.",
+    expected: "Hold",
+    files: [{ file: "05_split2_brightline_BIT-2026-0329.pdf", label: "Second delivery", needs: "Run invoice 4 first" }],
+  },
+  {
+    name: "Scanned invoice with no PO number",
+    risk: "Paying for something nobody authorised, from a document a computer cannot read as text.",
+    behaviour: "The scan is read, then held under “No PO, no pay”. The likely PO is suggested with its evidence for a person to confirm.",
+    expected: "Hold",
+    files: [{ file: "06_scan_no_po_kaveri_KPI-1187.pdf", label: "Scanned, no PO" }],
+  },
+  {
+    name: "Bank details changed",
+    risk: "Paying a fraudster who copied a genuine invoice and changed only the bank account.",
+    behaviour: "Held even though every other check passes. The next step is to call the vendor on the number already on file.",
+    expected: "Hold",
+    files: [{ file: "07_bank_change_orbit_ORB-WH-2026-112.pdf", label: "New bank account" }],
+  },
+];
+
+const TAG: Record<Sample["expected"], string> = {
+  Approve: "bg-approve-tint text-approve",
+  Hold: "bg-hold-tint text-hold",
+  Reject: "bg-reject-tint text-reject",
+};
+
 export default function CheckInvoicePage() {
   const router = useRouter();
   const [samples, setSamples] = useState<Sample[] | null>(null);
   const [busy, setBusy] = useState<string | null>(null);
+  // Navigation runs in a transition, and `busy` is cleared inside it. Next.js keeps this page's state
+  // when you come back to it, so it must never be left in an "uploading" state.
+  const [navigating, startNavigation] = useTransition();
   const [error, setError] = useState<string | null>(null);
   const [dragging, setDragging] = useState(false);
   const input = useRef<HTMLInputElement>(null);
@@ -34,7 +86,10 @@ export default function CheckInvoicePage() {
     setError(null);
     try {
       const { id } = await create();
-      router.push(`/runs/${id}`);
+      startNavigation(() => {
+        setBusy(null);
+        router.push(`/runs/${id}`);
+      });
     } catch (e) {
       setError(e instanceof Error ? e.message : "The invoice could not be submitted.");
       setBusy(null);
@@ -104,10 +159,10 @@ export default function CheckInvoicePage() {
             <button
               type="button"
               onClick={() => input.current?.click()}
-              disabled={busy !== null}
+              disabled={busy !== null || navigating}
               className="inline-flex h-10 items-center justify-center rounded-md bg-ink px-5 text-sm font-semibold text-sheet transition-colors hover:bg-ink/90 disabled:opacity-60"
             >
-              {busy === "upload" ? "Uploading…" : "Choose a file"}
+              {busy === "upload" ? "Uploading…" : navigating ? "Opening…" : "Choose a file"}
             </button>
             <input ref={input} type="file" accept="application/pdf" className="sr-only" onChange={(e) => onFile(e.target.files?.[0])} />
           </div>
@@ -119,6 +174,59 @@ export default function CheckInvoicePage() {
         </div>
       </section>
 
+      {/* ---- edge cases -------------------------------------------------------------------- */}
+      <section aria-labelledby="edge-heading" className="border-t border-rule py-12">
+        <h2 id="edge-heading" className="font-display text-[1.75rem] font-medium text-ink">Edge cases it handles</h2>
+        <p className="mt-1 max-w-[46rem] text-ink-2">
+          Four situations where money actually leaks, each caught by a different check. Download a test file to drop
+          in yourself, or run it here.
+        </p>
+        <ol className="mt-6 border-t border-rule">
+          {EDGE_CASES.map((edge, i) => (
+            <li key={edge.name} className="grid gap-x-8 gap-y-3 border-b border-rule py-5 last:border-b-0 lg:grid-cols-[minmax(0,5fr)_minmax(0,6fr)_minmax(0,5fr)]">
+              <div>
+                <p className="flex items-baseline gap-3">
+                  <span className="figures text-sm text-ink-3">{i + 1}</span>
+                  <span className="font-display text-xl font-medium text-ink">{edge.name}</span>
+                </p>
+                <p className="mt-1 pl-6 text-sm text-ink-2">{edge.risk}</p>
+              </div>
+              <div className="pl-6 lg:pl-0">
+                <p className="text-sm text-ink">{edge.behaviour}</p>
+                <span className={cn("mt-2 inline-block rounded-full px-2.5 py-0.5 text-xs font-semibold", TAG[edge.expected])}>
+                  Expected: {edge.expected === "Hold" ? "On hold" : edge.expected}
+                </span>
+              </div>
+              <ul className="space-y-2.5 pl-6 lg:pl-0">
+                {edge.files.map((f) => (
+                  <li key={f.file} className="flex flex-wrap items-center gap-x-3 gap-y-1">
+                    <span className="min-w-0 flex-1 text-sm text-ink">
+                      {f.label}
+                      {f.needs && <span className="block text-xs text-ink-2">{f.needs}</span>}
+                    </span>
+                    <a
+                      href={api.sampleUrl(f.file)}
+                      download={f.file}
+                      className="inline-flex h-8 items-center rounded-md border border-rule-strong bg-sheet px-3 text-xs font-semibold text-ink hover:border-ink"
+                    >
+                      Download PDF
+                    </a>
+                    <button
+                      type="button"
+                      disabled={busy !== null || navigating}
+                      onClick={() => start(f.file, () => api.runSample(f.file))}
+                      className="inline-flex h-8 items-center rounded-md bg-ink px-3 text-xs font-semibold text-sheet hover:bg-ink/90 disabled:opacity-60"
+                    >
+                      {busy === f.file ? "Starting…" : "Run it"}
+                    </button>
+                  </li>
+                ))}
+              </ul>
+            </li>
+          ))}
+        </ol>
+      </section>
+
       {/* ---- prepared invoices ----------------------------------------------------------- */}
       <section aria-labelledby="samples-heading" className="border-t border-rule py-12">
         <div className="flex flex-wrap items-end justify-between gap-3">
@@ -127,8 +235,8 @@ export default function CheckInvoicePage() {
               Or try a prepared invoice
             </h2>
             <p className="mt-1 max-w-[46rem] text-ink-2">
-              Seven situations an accounts-payable team meets every week. Run them in order: later ones depend
-              on what the earlier ones approved.
+              Situations an accounts-payable team meets every week. Run 1 to 7 in order, because later ones
+              depend on what earlier ones approved. 8 to 10 are independent and can be run at any time.
             </p>
           </div>
         </div>
@@ -139,7 +247,7 @@ export default function CheckInvoicePage() {
             <li key={s.file}>
               <button
                 type="button"
-                disabled={busy !== null}
+                disabled={busy !== null || navigating}
                 onClick={() => start(s.file, () => api.runSample(s.file))}
                 className="slip group flex h-full w-full flex-col text-left disabled:opacity-60"
               >

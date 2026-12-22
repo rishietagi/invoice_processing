@@ -121,9 +121,47 @@ SAMPLES: dict[str, InvoiceSpec] = {
                "Kindly update your records and remit all payments to the account above. "
                "For queries contact our new accounts desk on +91 80 5550 0999."],
     ),
+
+    # ---- Fresh invoices: independent of the demo sequence, run any time ---------------------------
+
+    # 08 SCANNED, CLASSIC LAYOUT, ALL IN ORDER: a different vendor format, scanned. Quotes PO-4475
+    # (200 pallets @ 950, untouched by other samples) and bills 120 at the PO price -> APPROVE.
+    # No item codes: the line is matched to the PO by its description.
+    "08_scan_clean_kaveri_KPI-1203.pdf": InvoiceSpec(
+        vendor_name="Kaveri Packaging Industries",
+        vendor_address="Plot 22, SIDCO Industrial Estate, Hosur, Tamil Nadu 635126",
+        vendor_gstin="33AAHFK6624R1ZT", vendor_phone="+91 44 5550 0404", vendor_state="Tamil Nadu (33)",
+        invoice_number="KPI-1203", invoice_date="18-12-2026", due_date="17-01-2027", po_number="PO-4475",
+        intra_state=False, layout="classic",
+        bank_name="Canara Bank", bank_account="100045672319", bank_ifsc="CNRB0003310",
+        lines=[Line("Wooden pallets 1200 x 1000 mm, heat treated (ISPM-15)", "4415", D(120), "pcs", D("950.00"))],
+    ),
+
+    # 09 TEXT, CLASSIC LAYOUT, RECURRING CONTRACT: December housekeeping on PO-4473 (12 months @ 85,000,
+    # recurring). States its service period, so the recurring-PO duplicate rule can check the month -> APPROVE.
+    "09_text_recurring_sunrise_SFS-2026-1207.pdf": InvoiceSpec(
+        vendor_name="Sunrise Facility Services LLP",
+        vendor_address="No. 9, 3rd Main, HSR Layout Sector 2, Bengaluru, Karnataka 560102",
+        vendor_gstin="29AAFFS3310Q1ZT", vendor_phone="+91 80 5550 0303",
+        invoice_number="SFS/2026/1207", invoice_date="05-12-2026", due_date="04-01-2027", po_number="PO-4473",
+        service_period="December 2026", layout="classic",
+        bank_name="State Bank of India", bank_account="39871120456", bank_ifsc="SBIN0040123",
+        lines=[Line("Housekeeping services - Bengaluru office (monthly)", "9985", D(1), "month", D("85000.00"))],
+    ),
+
+    # 10 TEXT, BLOCKED VENDOR: Zenith Print House is BLOCKED in the vendor master. The invoice itself is
+    # correct (real PO-4478, right amounts), and the vendor is identified by GSTIN -> REJECT.
+    "10_text_blocked_zenith_ZPH-0871.pdf": InvoiceSpec(
+        vendor_name="Zenith Print House",
+        vendor_address="12, 1st Cross, Sultanpet, Bengaluru, Karnataka 560053",
+        vendor_gstin="29AAJFZ2209D1Z5", vendor_phone="+91 80 5550 0606",
+        invoice_number="ZPH-0871", invoice_date="14-12-2026", due_date="13-01-2027", po_number="PO-4478",
+        bank_name="Kotak Mahindra Bank", bank_account="30112245678", bank_ifsc="KKBK0000811",
+        lines=[Line("Product brochures A4 tri-fold (printing)", "4911", D(10000), "pcs", D("6.50"), "ZPH-BRO-A4")],
+    ),
 }
 
-SCANNED = {"06_scan_no_po_kaveri_KPI-1187.pdf"}  # rendered as image-only PDFs
+SCANNED = {"06_scan_no_po_kaveri_KPI-1187.pdf", "08_scan_clean_kaveri_KPI-1203.pdf"}  # image-only PDFs
 
 # Shown in the UI's sample picker (samples/manifest.json). Plain language, for an AP audience.
 MANIFEST = {
@@ -141,6 +179,12 @@ MANIFEST = {
         "Scanned, no PO number", "A scanned paper invoice from Kaveri Packaging with no PO reference on it.", "Hold"),
     "07_bank_change_orbit_ORB-WH-2026-112.pdf": (
         "New bank account", "Orbit Logistics sends a correct invoice but asks to be paid into a new account.", "Hold"),
+    "08_scan_clean_kaveri_KPI-1203.pdf": (
+        "Scanned, everything in order", "A scanned invoice in a different format, billing 120 of the 200 pallets on PO-4475.", "Approve"),
+    "09_text_recurring_sunrise_SFS-2026-1207.pdf": (
+        "Monthly service invoice", "December housekeeping on a recurring contract, in a plain format with no item codes.", "Approve"),
+    "10_text_blocked_zenith_ZPH-0871.pdf": (
+        "Blocked vendor", "A correct-looking invoice from Zenith Print House, a vendor blocked in the vendor master.", "Reject"),
 }
 
 

@@ -68,5 +68,35 @@
     "invoice_number": "ORB/WH/2026/112",
     "total": "531000.00",
     "scanned": false
+  },
+  {
+    "file": "08_scan_clean_kaveri_KPI-1203.pdf",
+    "title": "Scanned, everything in order",
+    "scenario": "A scanned invoice in a different format, billing 120 of the 200 pallets on PO-4475.",
+    "expected": "Approve",
+    "vendor": "Kaveri Packaging Industries",
+    "invoice_number": "KPI-1203",
+    "total": "134520.00",
+    "scanned": true
+  },
+  {
+    "file": "09_text_recurring_sunrise_SFS-2026-1207.pdf",
+    "title": "Monthly service invoice",
+    "scenario": "December housekeeping on a recurring contract, in a plain format with no item codes.",
+    "expected": "Approve",
+    "vendor": "Sunrise Facility Services LLP",
+    "invoice_number": "SFS/2026/1207",
+    "total": "100300.00",
+    "scanned": false
+  },
+  {
+    "file": "10_text_blocked_zenith_ZPH-0871.pdf",
+    "title": "Blocked vendor",
+    "scenario": "A correct-looking invoice from Zenith Print House, a vendor blocked in the vendor master.",
+    "expected": "Reject",
+    "vendor": "Zenith Print House",
+    "invoice_number": "ZPH-0871",
+    "total": "76700.00",
+    "scanned": false
   }
 ]

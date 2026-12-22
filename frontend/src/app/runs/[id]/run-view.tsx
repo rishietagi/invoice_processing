@@ -32,12 +32,16 @@ export function RunView() {
   const [reloadKey, setReloadKey] = useState(0);
 
   // Once the run has finished, load the full record: what was read, the ledger, reviews.
+  // Load the full record immediately (in parallel with the replay), again when a live run finishes,
+  // and after a review. The verdict is only shown once this record is complete, so an invoice a
+  // reviewer has already approved never flashes "On hold" first.
   useEffect(() => {
-    if (stream.done) api.run(id).then(setDetail).catch(() => setDetail(null));
+    api.run(id).then(setDetail).catch(() => setDetail(null));
   }, [stream.done, id, reloadKey]);
 
-  const run = detail?.run ?? stream.run;
-  const invoice = detail?.invoice;
+  const detailReady = detail?.run.status === "completed";
+  const run = detailReady ? detail!.run : stream.run;
+  const invoice = detailReady ? detail!.invoice : undefined;
   const verdict = run?.system_verdict ?? null;
   const lastReview = detail?.reviews.at(-1);
   const reviewed = !!lastReview && run?.final_outcome !== "pending_review";
@@ -115,6 +119,8 @@ export function RunView() {
                 <span className="figures text-xs text-ink-2">{settled.length} of {total}</span>
               </div>
             </div>
+          ) : !detailReady ? (
+            <p className="text-sm text-ink-2">Loading the decision…</p>
           ) : run && verdict && shownVerdict ? (
             <div className={cn("border-l-[3px] pl-5", TONE[shownVerdict].border)}>
               {reviewed && lastReview ? (
@@ -125,7 +131,7 @@ export function RunView() {
                   <p className="mt-2 max-w-[60ch] text-[1.05rem] text-ink">“{lastReview.note}”</p>
                   {run.explanation && (
                     <p className="mt-3 max-w-[60ch] text-sm text-ink-2">
-                      <span className="font-semibold text-ink">Why the system held it: </span>
+                      <span className="font-semibold text-ink">The system had put it on hold: </span>
                       <Linkified text={run.explanation} />
                     </p>
                   )}

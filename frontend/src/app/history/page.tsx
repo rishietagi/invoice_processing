@@ -9,6 +9,7 @@ import {
   type FinalOutcome, type RunListItem, type Stats,
 } from "@/lib/api";
 import { OutcomeTag } from "@/components/outcome-tag";
+import { PurchaseOrders } from "@/components/purchase-orders";
 import { Input } from "@/components/ui/input";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
 import { cn } from "@/lib/utils";
@@ -35,6 +36,7 @@ export default function HistoryPage() {
   const [view, setView] = useState<View>("pending_review");
   const [query, setQuery] = useState("");
   const [error, setError] = useState<string | null>(null);
+  const [mode, setMode] = useState<"invoices" | "pos">("invoices");
 
   useEffect(() => {
     api.stats().then(setStats).catch((e) => setError(e.message));
@@ -63,7 +65,35 @@ export default function HistoryPage() {
   return (
     <main className="mx-auto w-full max-w-[1280px] px-4 py-10 sm:px-6">
       <h1 className="font-display text-[2.6rem] font-medium leading-tight text-ink">History</h1>
-      <p className="mt-2 text-ink-2">Every invoice that has been checked, and what happened to it.</p>
+      <p className="mt-2 text-ink-2">
+        {mode === "invoices"
+          ? "Every invoice that has been checked, and what happened to it."
+          : "The purchase orders invoices are checked against, with what is still open on each."}
+      </p>
+
+      <div role="tablist" aria-label="What to show" className="mt-6 inline-flex rounded-lg border border-rule bg-sheet p-1">
+        {([["invoices", "Invoices"], ["pos", "Purchase orders"]] as const).map(([key, label]) => (
+          <button
+            key={key}
+            role="tab"
+            aria-selected={mode === key}
+            onClick={() => setMode(key)}
+            className={cn(
+              "rounded-md px-4 py-1.5 text-sm font-semibold transition-colors",
+              mode === key ? "bg-ink text-sheet" : "text-ink-2 hover:text-ink",
+            )}
+          >
+            {label}
+          </button>
+        ))}
+      </div>
+
+      {mode === "pos" ? (
+        <div className="mt-8">
+          <PurchaseOrders />
+        </div>
+      ) : (
+      <>
 
       {error && <p role="alert" className="mt-4 border-l-2 border-reject pl-3 text-sm text-reject">{error}</p>}
 
@@ -210,6 +240,8 @@ export default function HistoryPage() {
           </div>
         )}
       </section>
+      </>
+      )}
     </main>
   );
 }

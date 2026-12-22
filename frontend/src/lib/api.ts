@@ -122,6 +122,36 @@ export interface Sample {
   scanned: boolean;
 }
 
+export interface PoLineView {
+  line_no: number;
+  item_code: string | null;
+  description: string;
+  billing_basis: "quantity" | "value";
+  uom: string;
+  unit_price: string;
+  gst_rate: string;
+  ordered_qty: string;
+  ordered_value: string;
+  billed_qty: string;
+  billed_value: string;
+  open_qty: string;
+  open_value: string;
+  drawdowns: { run_id: number; display_id: string; quantity: string; value: string; posted_by: string }[];
+}
+
+export interface PurchaseOrderView {
+  po_number: string;
+  status: "open" | "closed" | "cancelled";
+  is_recurring: boolean;
+  po_date: string;
+  buyer: string | null;
+  currency: string;
+  vendor: { code: string; name: string; status: string } | null;
+  ordered_value: string;
+  billed_value: string;
+  lines: PoLineView[];
+}
+
 export interface Stats {
   by_outcome: Partial<Record<FinalOutcome, { count: number; value: string }>>;
   top_reasons: { code: string; runs: number }[];
@@ -157,6 +187,8 @@ export const api = {
     return request<{ items: RunListItem[] }>(`/runs${qs.size ? `?${qs}` : ""}`);
   },
   stats: () => request<Stats>("/stats"),
+  pos: () => request<{ items: PurchaseOrderView[] }>("/pos"),
+  sampleUrl: (file: string) => `${API_URL}/samples/${encodeURIComponent(file)}`,
   review: (id: number | string, body: { action: string; reviewer: string; note: string; po_number?: string }) =>
     request<{ final_outcome: FinalOutcome; message: string; recheck: { code: string; message: string }[] }>(
       `/runs/${id}/review`,

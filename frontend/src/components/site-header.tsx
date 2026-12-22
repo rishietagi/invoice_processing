@@ -21,8 +21,7 @@ export function HeaderShell({ active }: { active: string | null }) {
     <header className="sticky top-0 z-20 border-b border-rule bg-paper/90 backdrop-blur-sm">
       <div className="mx-auto flex h-16 w-full max-w-[1280px] items-center gap-6 px-4 sm:gap-10 sm:px-6">
         <Link href="/" className="flex shrink-0 items-center gap-2.5 text-ink">
-          <span className="font-display text-[1.35rem] font-semibold leading-none tracking-tight">Countersign</span>
-          <span className="hidden border-l border-rule-strong pl-2.5 text-sm text-ink-2 md:inline">Invoice checks</span>
+          <span className="font-display text-[1.35rem] font-semibold leading-none tracking-tight">Invoice Processor</span>
         </Link>
         <nav aria-label="Main" className="ml-auto flex h-full items-stretch gap-5 whitespace-nowrap sm:gap-7">
           {NAV.map((item) => (

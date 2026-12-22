@@ -136,15 +136,35 @@
   - Rishi created RUN-0008 himself from the sample picker (sample 02 → REJECT: DUP-EXACT vs RUN-0001 + DUP-SUSPECT vs RUN-0003, which is correct). This proves the browser → pipeline path works live.
   - **PHASE 7 COMPLETE** apart from the interview prep. The Phase 7 questions have been asked.
 - **Redesign pass DONE (D-034 addendum):**
-  - Countersign brand; Newsreader + Manrope + Barlow Condensed.
+  - App name **Invoice Processor** (renamed from "Countersign" at Rishi's request, 23 Dec); fonts Newsreader + Manrope.
   - Audit-trail stages with AI tags, timings and evidence visuals (`components/stage-evidence.tsx`).
   - Serif verdict + facts strip; home hero + illustration + perforated sample slips.
   - tsc + lint clean. Screenshots were checked at desktop and phone widths.
   - The Phase 7 interview questions are still unanswered (in INTERVIEW_PREP); optional.
   - 23 Dec, Rishi's feedback:
     - Mini stamps on the sample slips were replaced with plain tinted tags ("Expected: On hold").
-    - The header logomark was removed; the text "Countersign" stays.
+    - The header logomark was removed. The header now just reads "Invoice Processor"; no product branding or taglines.
     - The hero illustration (stamped sheets) was removed at Rishi's request; the upload tray now sits in the hero's right column.
+    - **Fresh samples 08–10 added** (independent of the 01→07 sequence):
+      - 08: a scanned, classic-layout Kaveri invoice on PO-4475 → APPROVE
+      - 09: a classic-layout Sunrise monthly housekeeping invoice on recurring PO-4473 with service period → APPROVE
+      - 10: blocked vendor Zenith on PO-4478 → REJECT
+
+      A second invoice layout ("classic") was added in `scripts/invoice_pdf.py`: Times letterhead, "Bill No." / "Your Order Ref.", dates like "05 Dec 2026", no item codes. **98 tests pass.**
+
+      Verified live as RUN-0011/12/13, with all verdicts correct. Re-running an approved sample is (correctly) rejected as a duplicate, so **reset the DB for a fresh test**.
+    - **History has an Invoices / Purchase orders switch.**
+      - Backend: `GET /pos` returns each PO with its vendor, status, buyer and lines, with ordered / billed / open amounts from the ledger view and draw-downs linked to runs.
+      - Frontend: `components/purchase-orders.tsx`, an expandable PO table with usage bars, "Billed by RUN-xxxx" links, a vendor-blocked flag, and "–" as the open amount for closed POs.
+    - **Fixed: the home page was stuck on "Uploading…" after navigating back.** Next.js 16 keeps page state on back/forward navigation, so `busy` is now cleared inside a `useTransition` together with `router.push`.
+    - The dev backend now runs with `--reload` (background task). uvicorn's reloader can stall on Windows; if a new route 404s, restart the task.
+    - **23 Dec: DB fully reset at Rishi's request** ("delete the checks, I want to use it in the demo"). 0 runs; masters intact. **Don't run samples against the DB without asking. Rishi wants it clean for the demo.**
+    - **Home page "Edge cases it handles" section:** the 4 chosen edge cases, each with its money risk, the system's behaviour, the expected verdict, and test files (Download PDF + Run it), plus dependency notes ("Run invoice 1 first").
+      - Backend `GET /samples/{file}` serves the PDF as a download (manifest-listed files only).
+    - **Fixed: a reviewed invoice flashed "On hold" before "Approved by Priya".**
+      - The run view now loads `/runs/{id}` on mount (in parallel with the SSE replay), and shows the verdict only when that record is complete.
+      - The system's hold is worded as history: "The system had put it on hold: …".
+      - Verified by sampling the heading every 100 ms: only the final verdict ever appears.
     - **All stamps removed (Rishi's request), including the invoice-preview stamp.** `components/stamp.tsx`, its CSS and the Barlow font were deleted. The verdict appears only in the right-hand verdict block. **Don't reintroduce stamp visuals.**
 - **Next: Phase 8: deploy to Vercel (two projects) + Neon.** Known prep:
   - samples must be bundled with the backend (`SAMPLES_DIR`)
