@@ -1,0 +1,8 @@
+vendor_code,legal_name,aliases,status,bank_account_number,bank_ifsc,known_contact_phone
+V-001,Apex Office Supplies Pvt Ltd,Apex Office Supplies|Apex Office Supplies Private Limited,active,50200041873321,HDFC0004521,+91 80 5550 0101
+V-002,Brightline IT Solutions Pvt Ltd,Brightline IT|Brightline IT Solutions Private Limited,active,920020034417785,UTIB0002218,+91 22 5550 0202
+V-003,Sunrise Facility Services LLP,Sunrise Facility Services|Sunrise FS LLP,active,39871120456,SBIN0040123,+91 80 5550 0303
+V-004,Kaveri Packaging Industries,Kaveri Packaging|Kaveri Packaging Inds,active,100045672319,CNRB0003310,+91 44 5550 0404
+V-005,Orbit Logistics Pvt Ltd,Orbit Logistics|Orbit Logistics Private Limited,active,001405227730,ICIC0001405,+91 80 5550 0505
+V-006,Zenith Print House,Zenith Printers|Zenith Print,blocked,30112245678,KKBK0000811,+91 80 5550 0606
+V-007,Greenleaf Stationers,Greenleaf,inactive,20334455667,BARB0INDIRA,+91 80 5550 0707

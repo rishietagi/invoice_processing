@@ -1,0 +1,27 @@
+# Web API
+fastapi>=0.115
+uvicorn[standard]>=0.30
+python-multipart>=0.0.9
+
+# Config
+pydantic>=2.7
+pydantic-settings>=2.3
+
+# Database (Neon Postgres via SQLAlchemy 2.0 + psycopg 3)
+sqlalchemy>=2.0.30
+psycopg[binary]>=3.2
+
+# AI extraction + explanation (Gemini)
+google-genai>=1.0
+
+# Fuzzy description matching for invoice line -> PO line (D-011)
+rapidfuzz>=3.9
+
+# PDF text layer (scan detection + grounding checks)
+pdfplumber>=0.11
+
+# Test-data generation (invoice PDFs)
+reportlab>=4.2
+
+# Tests
+pytest>=8.0

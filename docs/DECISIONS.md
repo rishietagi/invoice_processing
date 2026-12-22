@@ -353,3 +353,184 @@ Rejected:
 - **Gemini free-tier quota is not guaranteed.** Mitigations: `GEMINI_FALLBACK_MODEL`, fail-closed to Hold, a quota check before the demo, and a backup demo video.
 
 **Trade-off accepted:** Serverless limits (duration, body size) instead of a long-running server. At real production volume, we'd move the pipeline to a queue + worker. That's a named next step.
+
+---
+
+## D-021: PO ledger is append-only
+*Date: 2026-12-22 · Phase 4 · Decided by Rishi*
+
+**Options:** append-only `ledger_entries` vs a `billed_qty` counter on each PO line.
+
+**Chosen:** append-only.
+- Each approval adds a row; nothing is updated or deleted.
+- Corrections are reversing rows.
+- Open amount = ordered − sum of entries.
+
+**Why:** This is how accounting works: you never erase, you post a correction. There's a full history of who drew down what and when, and the balance can always be proven.
+
+**Trade-off accepted:** The open amount is calculated (a view), not stored. That's negligible at this size.
+
+---
+
+## D-022: Extracted data: key columns + full JSON
+*Date: 2026-12-22 · Phase 4 · Decided by Rishi*
+
+**Options:** key columns + JSON · fully normalised tables · all JSON.
+
+**Chosen:** key columns + JSON. The fields the rules query (vendor, normalised invoice number, total, dates, PO, bank) are real columns. The full extraction (line items, per-field confidence, grounding results) is JSONB.
+
+**Why:** The duplicate check is a simple indexed query. Line items are only processed in Python, so normalising them adds code without benefit.
+
+**Trade-off accepted:** Data lives in two places on the invoice row.
+
+---
+
+## D-023: System verdict is immutable; final outcome is separate
+*Date: 2026-12-22 · Phase 4 · Decided by Rishi*
+
+**Options:** immutable `system_verdict` + separate `final_outcome` vs one overwritten status.
+
+**Chosen:** immutable + separate.
+
+**Why:** The audit trail always shows both, e.g. "System: Hold (bank details changed) → Priya approved: called vendor on the known number." It also lets us measure how often humans overrule the system, which is the basis for tuning the rules.
+
+**Trade-off accepted:** Two status fields to show in the UI.
+
+---
+
+## D-024: SQLAlchemy 2.0
+*Date: 2026-12-22 · Phase 4 · Decided by Rishi*
+
+**Options:** SQLAlchemy 2.0 · SQLModel · raw SQL.
+
+**Chosen:** SQLAlchemy 2.0 with psycopg 3. Tables are created by `create_all` plus a seed script.
+
+**Why:** It's the industry standard and easy to defend, with typed models and solid support for JSONB and row locks (`FOR UPDATE`).
+
+**Trade-off accepted:** More verbose than SQLModel. No Alembic migrations, a named limitation for a 7-day build.
+
+---
+
+## D-025: Data defaults
+*Date: 2026-12-22 · Phase 4 · Claude's recommendations, accepted by Rishi*
+
+- **Money** is `NUMERIC(14,2)`, never float, because float can't represent ₹0.10 exactly.
+- **Run IDs** are displayed as RUN-0001.
+- **Reviewers** type their name; there's no login (a named limitation).
+- **DB backstop:** a partial unique index on `(vendor_id, invoice_number_norm) WHERE is_approved`. Even buggy code can't approve the same invoice twice.
+- **Row locks** (`SELECT … FOR UPDATE`) on PO lines when posting to the ledger, so concurrent runs can't both use the same balance.
+- **Neon pooled connection string,** because serverless functions open many short-lived connections.
+- **Added during the build (2026-12-22):** two small database triggers make D-021 and D-023 guarantees, not just conventions:
+  - `ledger_entries` refuses UPDATE and DELETE (append-only).
+  - `runs.system_verdict` can't change once set.
+
+  Verified, along with the ledger uniqueness rule, in a rolled-back test transaction.
+
+---
+
+## D-026: Skeleton deploy moved from Day 2 to Phase 8
+*Date: 2026-12-22 · Day 2 · Decided by Rishi*
+
+**Options:**
+- Deploy a skeleton on Day 2 to surface hosting surprises early (Claude's original plan).
+- Deploy once, in Phase 8.
+
+**Chosen:** deploy in Phase 8.
+
+**Why:** Focus the early days on the working pipeline.
+
+**Trade-off accepted:** Vercel-specific surprises surface later, with less time to react:
+- Python function packaging
+- SSE behaviour through Vercel's proxy
+- the 4.5 MB body limit
+- Neon connections from serverless
+
+Mitigation: keep the code Vercel-friendly from the start (`app` entrypoint, no local file writes, env-based config), and leave a full buffer day before the video.
+
+---
+
+## D-027: Gemini models: `gemini-3.5-flash-lite` primary, `gemini-3.1-flash-lite` fallback
+*Date: 2026-12-22 · Day 2 · Decided by Rishi, on evidence from the smoke test*
+
+**Evidence:** one real text PDF → JSON schema, on Rishi's free-tier key.
+
+| Model | Result |
+|---|---|
+| 3.8-flash | 503 "high demand" |
+| 3.6-flash | correct in 80 s, then errored |
+| 3.7-flash | hung > 200 s |
+| **3.5-flash-lite** | correct in 8 s / 2.6 s |
+| **3.1-flash-lite** | correct in 3.8 s |
+
+**Why:** Pick by evidence (availability, speed, accuracy on our own invoices), not by the model's name. The fallback is from a different generation, so it's less likely to be overloaded at the same moment.
+
+**Trade-off accepted:** Lite models may be weaker on scans. **Re-test on the scanned EC-D invoice.** If accuracy suffers, promote a larger Flash model to primary and keep a lite model as the fallback.
+
+**Consequences for the build (Phase 5):**
+- An explicit per-call timeout.
+- Our own retry policy (primary once → fallback once → Hold), because the SDK's internal retries can silently exceed Vercel's 300 s.
+- Amounts extracted as strings → `Decimal`.
+
+---
+
+## D-028: Concurrent duplicate submission (race condition) is a test, not a headline edge case
+*Date: 2026-12-22 · Day 2 · Claude's recommendation, accepted by Rishi ("use your recommendation")*
+
+**Options:**
+- A 5th live edge case.
+- A live sub-variant of EC-A.
+- **An automated concurrency test + an interview talking point.**
+
+**Chosen:** an automated test + talking point. The test fires two runs of the same invoice at the same moment and asserts exactly one ends up Approved; the DB backstop (D-025) blocks the other, which fails closed to Hold.
+
+**Why:** The scenario is realistic: a vendor emails both AP and the buyer, and both forward the invoice. But it's poor as a live demo: simultaneous uploads are flaky live, the protection is invisible to a buyer, and it would exceed the brief's 2–4 edge cases.
+
+**Trade-off accepted:** Not visible in the demo video. It's covered in the interview instead (INTERVIEW_PREP Phase 4, Q2).
+
+---
+
+## D-029: Rules are Python functions; thresholds live in `policy.toml`
+*Date: 2026-12-22 · Phase 5 · Decided by Rishi*
+
+**Options**
+- **A:** Python functions + thresholds in one config file.
+- **B:** Rules as data (YAML/JSON) read by a generic engine.
+- **C:** Rules stored in the DB and editable in the UI.
+
+**Chosen:** A.
+- Each rule is a small function returning *rule code, outcome, message, evidence*, with its own test.
+- The thresholds (2%, ₹500, 10%, 30 days, scan detection, description-match score, valid GST rates, AI timeouts) live in `backend/app/policy.toml`.
+- The policy is validated at startup by Pydantic, so a typo stops the app instead of silently loosening a control.
+
+**Why:** "Thresholds are policy, so finance owns them in config. Rule logic is a control, so it's code, reviewed and tested." That's the separation an auditor wants. B would mean building a mini rules language, which is over-engineering for a week. C risks breaking a control from a screen; it's named as a next step.
+
+**Trade-off accepted:** Changing a rule's *logic* needs a developer.
+
+---
+
+## D-030: Rule refinements made while building S3–S8 (step 5.2)
+*Date: 2026-12-22 · Phase 5 · Claude's choices, flagged to Rishi for confirmation (default until he objects)*
+
+1. **Tolerance base = invoiced quantity at the PO price, not the full PO line value.**
+   - Limit = min(2% × invoiced qty × PO rate, ₹500).
+   - Why: for a partial invoice against a big PO line, 2% of the *whole* line would be too generous. The tolerance should scale with what's being billed now.
+   - The happy path is unaffected: 50 × ₹120 = ₹6,000 → limit ₹120.
+2. **A GST total that isn't printed is accepted only if it's provably derived.**
+   - Gemini returned a "GST total" of ₹10,738.80 that the invoice never prints. It computed it despite being told not to, and grounding caught it on the first real invoice.
+   - Rule: such a value passes only if it equals the sum of CGST/SGST/IGST lines that are themselves verified in the text. It's labelled "derived, not printed" in the trail. Otherwise → EXT-UNGROUNDED (Hold).
+   - The prompt is also tightened (tax_total = null if not printed).
+   - Interview story: *the verification layer caught the AI computing a value on day one.*
+3. **VEN-NO-GSTIN → Hold.** A vendor matched by name alone, with no supplier GSTIN printed, can't be approved. A GST tax invoice must show it for input tax credit.
+4. **New rules beyond the draft catalogue**, all Hold:
+   - **EXT-BILL-TO:** the invoice is billed to another entity's GSTIN.
+   - **TAX-TYPE:** IGST charged on an intra-state supply, or CGST+SGST on an inter-state one (the vendor's GSTIN state vs ours).
+   - **VEN-GSTIN-NOT-ON-FILE:** the vendor name matches but the GSTIN isn't theirs (possible impostor).
+   - **EXT-DATE-RANGE:** the invoice is future-dated or over a year old.
+5. **The approval guard (DEC-INCOMPLETE).** Approve needs every stage S3–S7 to have *run* and produced at least one **pass**. "No problems found" isn't enough. This is fail-closed in code.
+6. **Company identity in `policy.toml`** (`[company]`: name + GSTIN), used by EXT-BILL-TO and TAX-TYPE.
+
+**Deferred to Phase 6** (edge-case depth):
+- DUP-SUSPECT / DUP-PERIOD (EC-A)
+- BANK-MISMATCH (EC-E)
+- PO suggestions for PO-MISSING (EC-D)
+- Bundled-invoice total matching (D-011), parked unless time allows

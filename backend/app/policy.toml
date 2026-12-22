@@ -1,0 +1,46 @@
+# AP POLICY: thresholds owned by Finance (D-029).
+#
+# Rule LOGIC lives in code (reviewed and tested). Rule THRESHOLDS live here, so the AP team can
+# tune them without touching logic. Every value is validated at startup; a typo stops the
+# app instead of silently loosening a control.
+
+[company]
+# The buyer: invoices must be billed to this GSTIN (rule EXT-BILL-TO).
+# Its state code also decides intra-state (CGST+SGST) vs inter-state (IGST) supply (rule TAX-TYPE).
+name = "Meridian Retail Pvt Ltd"
+gstin = "29AAGCM7310P1ZY"
+
+[tolerance]
+# Hold a line if overcharge > min(price_pct % of the PO line value, price_abs rupees)   (D-010)
+price_pct = "2.0"
+price_abs = "500.00"
+# Under-billing up to this % is info only; beyond it the invoice is held ("unexpectedly low")
+under_billing_info_pct = "10.0"
+# Rounding allowance for arithmetic checks (line math, subtotal + GST = total), in rupees
+arithmetic_abs = "1.00"
+
+[duplicates]
+# Suspected duplicate: same vendor + same total (within total_abs) + same PO + dates within window  (D-009)
+window_days = 30
+total_abs = "1.00"
+
+[extraction]
+# Below this many characters of text across all pages, the PDF is treated as a scan
+scanned_min_chars = 40
+# Description similarity (0-100) needed to match an invoice line to a PO line without an item code (D-011)
+description_match_min = 80
+
+[tax]
+currency = "INR"
+# GST rates (%) accepted as plausible. Illustrative for test data (A-19); verify before real use.
+valid_gst_rates = ["0", "0.25", "3", "5", "18", "40"]
+
+[limits]
+# Vercel request-body limit is ~4.5 MB (D-020)
+max_upload_mb = 4
+
+[ai]
+# Per-call timeouts. The SDK's own retries are disabled; we retry explicitly:
+# primary model once -> fallback model once -> HOLD (D-027)
+extraction_timeout_s = 40
+explanation_timeout_s = 20
