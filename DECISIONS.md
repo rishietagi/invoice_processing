@@ -256,8 +256,100 @@ Matching a *Rejected* invoice raises no duplicate flag, only a link to the earli
 
 ---
 
-## Open: to decide in Phase 3
-- Backend: FastAPI (Python) vs Next.js API routes
-- Live stage streaming: SSE vs polling
-- Database: Postgres (hosted) vs SQLite vs DuckDB
-- Deployment topology
+## D-016: Backend: FastAPI (Python)
+*Date: 2026-12-22 · Phase 3 · Decided by Rishi*
+
+**Options:** FastAPI vs Next.js API routes.
+
+**Chosen:** FastAPI.
+
+**Why:**
+- Python is Rishi's strongest language, and the decision engine is what he'll be questioned on.
+- It has the best PDF and string-matching libraries (pdfplumber, rapidfuzz).
+- Pydantic models define the data shape *and* serve as Gemini's output schema.
+- Every rule gets a pytest test.
+
+**Trade-off accepted:** Two languages (TypeScript for the UI, Python for the engine), plus cross-origin (CORS) setup between them.
+
+---
+
+## D-017: Live updates: SSE backed by the DB
+*Date: 2026-12-22 · Phase 3 · Decided by Rishi*
+
+**Options:** SSE vs polling vs WebSockets.
+
+**Chosen:** SSE (server-sent events).
+
+**Why:** The server pushes each stage the moment it finishes, so the run view feels genuinely live. WebSockets would be overkill because nothing flows from browser to server mid-run.
+
+**How it stays robust:** every stage result is written to the DB *before* it is streamed. If the page is refreshed mid-run, the stream replays the stages already done and then continues. Polling remains a fallback if SSE misbehaves on the host.
+
+**Trade-off accepted:** Slightly more moving parts than polling.
+
+---
+
+## D-018: Database: Postgres (hosted)
+*Date: 2026-12-22 · Phase 3 · Decided by Rishi*
+
+**Options:** Postgres vs SQLite vs DuckDB.
+
+**Chosen:** Hosted Postgres (Neon free tier).
+
+**Why:**
+- Data survives restarts and redeploys, whatever the app host does.
+- Row locks stop two simultaneous runs from using the same PO balance (the ledger is money).
+- Dashboard filters are plain SQL, and stage outputs can be stored as JSON.
+- Original PDFs are stored in the DB as binary (bytea), so there's no separate file-storage service.
+
+Rejected:
+- **SQLite:** loses its file on serverless or sleeping hosts.
+- **DuckDB:** built for analytics, not many small transactional writes.
+
+**Trade-off accepted:** An external service, reached through one connection string. Cold starts on Neon's free tier are typically sub-second.
+
+---
+
+## D-019: Extraction: Gemini reads every PDF; pdfplumber detects and verifies
+*Date: 2026-12-22 · Phase 3 · Decided by Rishi*
+
+**Options**
+- **A:** Gemini reads every PDF (text or scan) into a fixed schema; pdfplumber detects scans and grounds the values.
+- **B:** Text PDFs send plain text to Gemini; scans send the image. Two reading paths, and table layout gets lost.
+- **C:** Text PDFs use pdfplumber + hand-written patterns with no AI; only scans go to Gemini. Breaks with every new vendor layout.
+
+**Chosen:** A.
+
+**How it works:**
+- **The schema fixes the output, not the input.** Every field can be null, and the prompt says "if it's not on the invoice, return null; never guess".
+- Line items are a list of any length.
+- A `document_type` field (invoice / credit note / other) catches non-invoices.
+- An `other_notes` field is for display only and never used by the rules.
+- Weird invoices therefore pass through safely and land in Hold, saying what's missing.
+- **pdfplumber** (no AI, local, free) does two jobs: (1) text vs scan detection; (2) grounding, i.e. checking that each extracted value appears in the text layer.
+- **Field confidence** comes from verifiable signals, strongest first: grounding → arithmetic consistency → format validators (GSTIN check digit, IFSC pattern, dates) → the model's self-reported confidence as a tie-breaker.
+- Invalid output → retry once → fallback model → Hold "extraction failed".
+
+**Why:** One reading path for every layout, which is what the brief's "different vendors format them differently" needs. The AI may read, but nothing it reads is trusted until code has verified it.
+
+**Trade-off accepted:** Scans can't be grounded against a text layer, so they rely on arithmetic, format and model-confidence checks. That's a named limitation.
+
+---
+
+## D-020: Hosting: Vercel only (two projects) + Neon, all free
+*Date: 2026-12-22 · Phase 3 · Decided by Rishi*
+
+**Options:** Vercel + Render + Neon · Vercel only + Neon · Railway/Fly.
+
+**Chosen:** Vercel only. One repo holds two Vercel projects, `frontend/` (Next.js) and `backend/` (FastAPI, which Vercel supports natively), plus Neon Postgres via the Vercel marketplace. Gemini runs on the free tier.
+
+**Why:**
+- Free is a hard requirement.
+- Render's free tier sleeps after 15 minutes with about a one-minute wake-up, which is bad when a grader clicks the link cold.
+- Vercel functions start in seconds, stream by default, and run up to 300 s on Hobby. Our pipeline needs about 10–30 s.
+
+**Constraints we design around:**
+- **No background workers.** The pipeline runs *inside* the SSE request. Each stage is saved to the DB as it completes, so reopening the stream resumes from the last completed stage. A run lock prevents double execution.
+- **Request bodies are capped at about 4.5 MB.** Uploads are capped at 4 MB with a clear message, and test scans are kept under it.
+- **Gemini free-tier quota is not guaranteed.** Mitigations: `GEMINI_FALLBACK_MODEL`, fail-closed to Hold, a quota check before the demo, and a backup demo video.
+
+**Trade-off accepted:** Serverless limits (duration, body size) instead of a long-running server. At real production volume, we'd move the pipeline to a queue + worker. That's a named next step.
