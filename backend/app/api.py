@@ -296,7 +296,8 @@ def get_run_preview(run_id: int) -> Response:
         image.convert("RGB").save(out, "PNG", optimize=True)
     except Exception as exc:
         raise HTTPException(422, "This file cannot be previewed.") from exc
-    return Response(out.getvalue(), media_type="image/png", headers={"Cache-Control": "public, max-age=86400"})
+    # Never cache: run ids restart after a database reset, so a cached preview could show another invoice.
+    return Response(out.getvalue(), media_type="image/png", headers={"Cache-Control": "no-store"})
 
 
 def _mask(account: str | None) -> str | None:

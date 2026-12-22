@@ -29,6 +29,7 @@ export function RunView() {
   const { id } = useParams<{ id: string }>();
   const stream = useRunStream(id);
   const [detail, setDetail] = useState<RunDetail | null>(null);
+  const [missing, setMissing] = useState(false);
   const [reloadKey, setReloadKey] = useState(0);
 
   // Once the run has finished, load the full record: what was read, the ledger, reviews.
@@ -36,7 +37,9 @@ export function RunView() {
   // and after a review. The verdict is only shown once this record is complete, so an invoice a
   // reviewer has already approved never flashes "On hold" first.
   useEffect(() => {
-    api.run(id).then(setDetail).catch(() => setDetail(null));
+    api.run(id)
+      .then(setDetail)
+      .catch((e: Error) => (/not found/i.test(e.message) ? setMissing(true) : setDetail(null)));
   }, [stream.done, id, reloadKey]);
 
   const detailReady = detail?.run.status === "completed";
@@ -57,6 +60,25 @@ export function RunView() {
   const rulesMs = ms(["S3", "S4", "S5", "S6", "S7"]);
   const aiMs = ms(["S2", "S9"]);
   const fmtMs = (v: number) => (v < 1 ? "<1 ms" : v < 1000 ? `${v} ms` : `${(v / 1000).toFixed(1)} s`);
+
+  if (missing) {
+    return (
+      <main className="mx-auto w-full max-w-[1280px] px-4 py-16 sm:px-6">
+        <h1 className="font-display text-[2.1rem] font-medium text-ink">This invoice isn&apos;t in the history</h1>
+        <p className="mt-3 max-w-[56ch] text-ink-2">
+          There is no run {id ? `RUN-${String(id).padStart(4, "0")}` : ""}. The history may have been cleared, or the link is out of date.
+        </p>
+        <div className="mt-6 flex flex-wrap gap-3">
+          <Link href="/history" className="inline-flex h-10 items-center rounded-md bg-ink px-5 text-sm font-semibold text-sheet hover:bg-ink/90">
+            Go to History
+          </Link>
+          <Link href="/" className="inline-flex h-10 items-center rounded-md border border-rule-strong bg-sheet px-5 text-sm font-semibold text-ink hover:border-ink">
+            Check an invoice
+          </Link>
+        </div>
+      </main>
+    );
+  }
 
   return (
     <main className="mx-auto grid w-full max-w-[1280px] gap-10 px-4 py-8 sm:px-6 lg:grid-cols-[minmax(0,5fr)_minmax(0,6fr)] lg:gap-14">

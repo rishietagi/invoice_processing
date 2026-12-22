@@ -38,9 +38,18 @@ export default function HistoryPage() {
   const [error, setError] = useState<string | null>(null);
   const [mode, setMode] = useState<"invoices" | "pos">("invoices");
 
+  // Refresh when the page is shown and whenever the window regains focus, so the list is never stale
+  // (e.g. after the history was cleared in another tab).
+  const [refresh, setRefresh] = useState(0);
+  useEffect(() => {
+    const onFocus = () => setRefresh((n) => n + 1);
+    window.addEventListener("focus", onFocus);
+    return () => window.removeEventListener("focus", onFocus);
+  }, []);
+
   useEffect(() => {
     api.stats().then(setStats).catch((e) => setError(e.message));
-  }, []);
+  }, [refresh]);
 
   // Search runs on the server; the view tabs filter the same list locally so counts stay consistent.
   useEffect(() => {
@@ -48,7 +57,7 @@ export default function HistoryPage() {
       api.runs({ q: query.trim() || undefined }).then((r) => setRuns(r.items)).catch((e) => setError(e.message));
     }, 200);
     return () => clearTimeout(t);
-  }, [query]);
+  }, [query, refresh]);
 
   const counts = useMemo(() => {
     const c: Record<View, number> = { pending_review: 0, approved: 0, rejected: 0, all: 0 };

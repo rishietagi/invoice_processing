@@ -22,8 +22,12 @@ type EdgeCase = {
   risk: string;
   behaviour: string;
   expected: Sample["expected"];
-  files: { file: string; label: string; needs?: string }[];
+  // `after` names a prepared invoice that must be approved first; its number is worked out below.
+  files: { file: string; label: string; after?: string }[];
 };
+
+const CLEAN_APEX = "01_happy_path_apex_INV-0042.pdf";
+const SPLIT_PART_1 = "04_split1_brightline_BIT-2026-0311.pdf";
 
 // The four edge cases this build is designed around (DECISIONS.md D-008), each with its test file.
 const EDGE_CASES: EdgeCase[] = [
@@ -33,8 +37,8 @@ const EDGE_CASES: EdgeCase[] = [
     behaviour: "The same invoice re-sent as “INV42” instead of “INV-0042” is rejected. A re-bill of the identical amount under a new number is held for a person to compare.",
     expected: "Reject",
     files: [
-      { file: "02_dup_disguised_apex_INV42.pdf", label: "Re-sent as INV42", needs: "Run invoice 1 first" },
-      { file: "03_dup_suspect_apex_AOS-2026-118.pdf", label: "Same amount, new number", needs: "Run invoice 1 first" },
+      { file: "02_dup_disguised_apex_INV42.pdf", label: "Re-sent as INV42", after: CLEAN_APEX },
+      { file: "03_dup_suspect_apex_AOS-2026-118.pdf", label: "Same amount, new number", after: CLEAN_APEX },
     ],
   },
   {
@@ -42,7 +46,7 @@ const EDGE_CASES: EdgeCase[] = [
     risk: "Each invoice looks fine on its own, but together they bill more than was ordered.",
     behaviour: "The second delivery is held: 60 laptops billed when only 40 are left on the PO.",
     expected: "Hold",
-    files: [{ file: "05_split2_brightline_BIT-2026-0329.pdf", label: "Second delivery", needs: "Run invoice 4 first" }],
+    files: [{ file: "05_split2_brightline_BIT-2026-0329.pdf", label: "Second delivery", after: SPLIT_PART_1 }],
   },
   {
     name: "Scanned invoice with no PO number",
@@ -59,6 +63,9 @@ const EDGE_CASES: EdgeCase[] = [
     files: [{ file: "07_bank_change_orbit_ORB-WH-2026-112.pdf", label: "New bank account" }],
   },
 ];
+
+// Files already shown as edge cases are left out of the prepared list, so nothing appears twice.
+const EDGE_FILES = new Set(EDGE_CASES.flatMap((e) => e.files.map((f) => f.file)));
 
 const TAG: Record<Sample["expected"], string> = {
   Approve: "bg-approve-tint text-approve",
@@ -78,8 +85,14 @@ export default function CheckInvoicePage() {
   const input = useRef<HTMLInputElement>(null);
 
   useEffect(() => {
-    api.samples().then((r) => setSamples(r.items)).catch((e) => setError(e.message));
+    api.samples().then((r) => setSamples(r.items.filter((s) => !EDGE_FILES.has(s.file)))).catch((e) => setError(e.message));
   }, []);
+
+  function needs(after: string | undefined) {
+    if (!after) return null;
+    const n = samples ? samples.findIndex((s) => s.file === after) + 1 : 0;
+    return n > 0 ? `Run prepared invoice ${n} first` : "Run its prepared invoice first";
+  }
 
   async function start(key: string, create: () => Promise<{ id: number }>) {
     setBusy(key);
@@ -202,7 +215,7 @@ export default function CheckInvoicePage() {
                   <li key={f.file} className="flex flex-wrap items-center gap-x-3 gap-y-1">
                     <span className="min-w-0 flex-1 text-sm text-ink">
                       {f.label}
-                      {f.needs && <span className="block text-xs text-ink-2">{f.needs}</span>}
+                      {f.after && <span className="block text-xs text-ink-2">{needs(f.after)}</span>}
                     </span>
                     <a
                       href={api.sampleUrl(f.file)}
@@ -232,16 +245,16 @@ export default function CheckInvoicePage() {
         <div className="flex flex-wrap items-end justify-between gap-3">
           <div>
             <h2 id="samples-heading" className="font-display text-[1.75rem] font-medium text-ink">
-              Or try a prepared invoice
+              Prepared invoices
             </h2>
             <p className="mt-1 max-w-[46rem] text-ink-2">
-              Situations an accounts-payable team meets every week. Run 1 to 7 in order, because later ones
-              depend on what earlier ones approved. 8 to 10 are independent and can be run at any time.
+              Other situations it handles, the kind an accounts-payable team meets every week. Each can be run at
+              any time. Two of the edge cases above build on invoices 1 and 2, so run those first.
             </p>
           </div>
         </div>
 
-        <ul className="mt-8 grid gap-5 sm:grid-cols-2 xl:grid-cols-4">
+        <ul className="mt-8 grid gap-5 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-5">
           {samples === null && !error && <li className="text-sm text-ink-2">Loading prepared invoices…</li>}
           {samples?.map((s, i) => (
             <li key={s.file}>
@@ -269,14 +282,14 @@ export default function CheckInvoicePage() {
                     {s.vendor}
                     <span className="block">Invoice {s.invoice_number ?? "without a number"}</span>
                   </span>
-                  <span className="mt-3 flex items-end justify-between gap-3">
+                  <span className="mt-3 flex flex-wrap items-end justify-between gap-x-3 gap-y-2">
                     <span className="figures font-display text-lg text-ink">{rupees(s.total)}</span>
                     {busy === s.file ? (
                       <span className="text-xs text-ink-2">Starting…</span>
                     ) : (
                       <span
                         className={cn(
-                          "rounded-full px-2.5 py-0.5 text-xs font-semibold",
+                          "whitespace-nowrap rounded-full px-2.5 py-0.5 text-xs font-semibold",
                           EXPECT[s.expected] === "approve" && "bg-approve-tint text-approve",
                           EXPECT[s.expected] === "hold" && "bg-hold-tint text-hold",
                           EXPECT[s.expected] === "reject" && "bg-reject-tint text-reject",
