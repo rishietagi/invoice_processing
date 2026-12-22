@@ -1,27 +1,24 @@
+# Runtime dependencies only: this is what Vercel installs for the deployed function.
+# Local tools (server, tests, sample generation) are in requirements-dev.txt.
+# Pinned to the versions tested locally.
+
 # Web API
-fastapi>=0.115
-uvicorn[standard]>=0.30
-python-multipart>=0.0.9
+fastapi==0.168.4
+python-multipart==0.0.37   # file uploads
 
 # Config
-pydantic>=2.7
-pydantic-settings>=2.3
+pydantic==2.14.4
+pydantic-settings==2.16.4
 
-# Database (Neon Postgres via SQLAlchemy 2.0 + psycopg 3)
-sqlalchemy>=2.0.30
-psycopg[binary]>=3.2
+# Database (Neon Postgres via SQLAlchemy 2.x + psycopg 3)
+SQLAlchemy==2.1.10
+psycopg[binary]==3.3.10
 
 # AI extraction + explanation (Gemini)
-google-genai>=1.0
+google-genai==3.12.0
 
 # Fuzzy description matching for invoice line -> PO line (D-011)
-rapidfuzz>=3.9
+RapidFuzz==4.0.1
 
-# PDF text layer (scan detection + grounding checks)
-pdfplumber>=0.11
-
-# Test-data generation (invoice PDFs)
-reportlab>=4.2
-
-# Tests
-pytest>=8.0
+# PDF text layer (scan detection, grounding checks, page preview)
+pdfplumber==0.11.11

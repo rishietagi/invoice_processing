@@ -1,0 +1,15 @@
+# Local development: everything in requirements.txt plus the tools below.
+#   pip install -r requirements-dev.txt
+-r requirements.txt
+
+# Local server (Vercel runs the app without it); also used by scripts/run_samples
+uvicorn[standard]==0.58.0
+
+# Test-data generation (invoice PDFs, scripts/make_samples)
+reportlab==5.2.0
+
+# Tests
+pytest==9.2.0
+
+# UI screenshots (scripts/dev_screenshots, uses the system Edge browser)
+playwright==1.66.1

@@ -8,6 +8,8 @@ from pydantic_settings import BaseSettings, SettingsConfigDict
 
 REPO_ROOT = Path(__file__).resolve().parents[2]
 DATA_DIR = REPO_ROOT / "data"
+# Inside backend/ because only that folder is deployed to Vercel (D-035).
+SAMPLES_DIR = Path(__file__).resolve().parents[1] / "samples"
 
 
 class Settings(BaseSettings):
@@ -23,7 +25,7 @@ class Settings(BaseSettings):
 
     database_url: str = ""
     frontend_origin: str = "http://localhost:3000"
-    samples_dir: str = str(REPO_ROOT / "samples")  # demo invoices offered in the UI's sample picker
+    samples_dir: str = str(SAMPLES_DIR)  # demo invoices offered in the UI's sample picker
 
     @property
     def sqlalchemy_url(self) -> str:

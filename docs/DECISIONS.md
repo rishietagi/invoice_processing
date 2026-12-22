@@ -685,6 +685,8 @@ All text versions are ≥ 4.8:1 on paper.
 
 **Follow-up (23 Dec, Rishi):** all stamp visuals were removed: the sample-slip mini stamps (now plain tinted tags), the header logomark, the hero illustration, and the verdict stamp on the invoice preview. The UI keeps the ledger palette, the serif/sans typography, the audit trail and the evidence visuals. The verdict is shown in the verdict block only. (The direction's name "Stamp & ledger" is now historical.)
 
+**Follow-up (23 Dec, Rishi), home page:** no sample is shown twice. The edge-case section keeps its 4 cases (samples 02, 03, 05, 06, 07). The slips section is now "Prepared invoices" ("other situations it handles") and shows only the other 5 (01, 04, 08, 09, 10), numbered 1–5. Edge cases point to "prepared invoice 1/2" as their prerequisites.
+
 **Next.js 16 note:** with `cacheComponents` on, components that read the URL (`usePathname`, `useParams`) must sit inside `<Suspense>`. The header and run view are wrapped accordingly.
 
 **Design self-critique fixes (from screenshots via headless Edge + Playwright, dev-only):**
@@ -701,3 +703,29 @@ All text versions are ≥ 4.8:1 on paper.
 - BANK-MISMATCH (EC-E)
 - PO suggestions for PO-MISSING (EC-D)
 - Bundled-invoice total matching (D-011), parked unless time allows
+
+---
+
+## D-035: Deploy setup for Vercel (Phase 8)
+*Date: 2026-12-23 · Phase 8 · Decided by Rishi (sample location); the rest follows the Vercel docs*
+
+**Options for the demo PDFs** (only `backend/` is deployed, but they lived in the repo-root `samples/`):
+- move them into `backend/samples/`
+- keep a copy in both places
+- leave them at the root and hope Vercel bundles files from outside the root folder
+
+**Chosen:** move them into `backend/samples/`. There's one copy, defined once as `SAMPLES_DIR` in `app/config.py` and used by the API, `make_samples` and `run_samples`. The tests don't depend on it; they render the same specs in memory.
+
+**Other deploy settings (checked against the Vercel docs, 23 Dec):**
+- **Entrypoint:** auto-detected at `app/main.py` (exports `app`). No `vercel.json` is needed.
+- **Python:** 3.14, read from `backend/.python-version`. Without it, Vercel would default to 3.12.
+- **Timeout:** 300 s, which is both the default and the maximum on Hobby with Fluid compute. Our runs take 10–30 s.
+- **Streaming:** Vercel's Python runtime supports streamed responses, so SSE works.
+- **Request bodies:** capped at 4.5 MB; our 4 MB upload cap stays under it.
+- **Dependencies:** split in two.
+  - `requirements.txt` holds only what the app needs at runtime, pinned to the tested versions. That's about 150 MB installed, against a 500 MB limit.
+  - `requirements-dev.txt` adds uvicorn, reportlab, pytest and playwright. Vercel runs the app without uvicorn.
+- **Secrets:** env vars in the Vercel dashboard. Locally, `app/config.py` still reads the repo-root `.env`; on Vercel that file doesn't exist and is ignored.
+- **Database:** stays on the Neon **pooled** URL. Prepared statements are already off for PgBouncer transaction mode.
+
+**Trade-off accepted:** CORS allows one origin (`FRONTEND_ORIGIN`, the production frontend URL), so Vercel preview deployments of the frontend can't call the backend. That's fine for a single demo link.

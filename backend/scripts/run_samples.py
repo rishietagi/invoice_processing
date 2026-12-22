@@ -1,4 +1,4 @@
-"""Rehearsal tool: runs every demo invoice in samples/ IN ORDER through the real API, then prints a
+"""Rehearsal tool: runs every demo invoice in backend/samples/ IN ORDER through the real API, then prints a
 verdict table. Use on a freshly reset database to reproduce the demo exactly.
 
     python -m scripts.setup_db --reset
@@ -17,9 +17,8 @@ import uuid
 
 import uvicorn
 
-from app.config import REPO_ROOT
+from app.config import SAMPLES_DIR
 
-SAMPLES_DIR = REPO_ROOT / "samples"
 PORT = 8799
 
 

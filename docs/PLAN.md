@@ -7,7 +7,7 @@ Status key: ⬜ not started · 🟨 in progress · ✅ done
 |---|---|---|---|
 | 1 | Tue 22 | Process map, edge cases, stack, data model | ✅ plus scaffold, DB, Gemini test, happy path, all 4 edge cases, review UI (far ahead) |
 | 2 | Wed 23 | Build | ✅ UI completed (History, POs, redesign), fresh samples 08–10, fixes; DB reset for the demo |
-| 3 | Thu 24 | **Phase 8: Deploy** to Vercel (2 projects) + Neon; verify live | ⬜ next |
+| 3 | Thu 24 | **Phase 8: Deploy** to Vercel (2 projects) + Neon; verify live | 🟡 prep done (23 Dec) |
 | 4 | Fri 25 | Phase 9: demo script + rehearsal on the live link | ⬜ |
 | 5 | Sat 26 | Buffer: polish anything the rehearsal exposes | ⬜ |
 | 6 | Sun 27 | Record the 5-minute video; final checks | ⬜ |
@@ -23,7 +23,7 @@ Status key: ⬜ not started · 🟨 in progress · ✅ done
 - [x] P7: UI (D-034): home with edge-case section + samples, live run view with audit trail and evidence, review panel, History (invoices + POs)
   - [ ] P7 interview prep (optional; questions in INTERVIEW_PREP.md)
 - [x] Test data: 10 sample PDFs (two layouts, two scans) + vendor/PO seed data (built alongside P5–P7)
-- [ ] **P8: Deploy**: see LOG.md "Phase 8 plan"
+- [ ] **P8: Deploy**: see LOG.md "Phase 8 plan". Prep done 23 Dec (D-035); Vercel setup + live check next
 - [ ] **P9: Demo**: script, rehearsal order (reset DB → 01→07, then 08–10 or review flows), 5-minute video
 
 ## Parked ideas (name them as "next steps" in the demo)

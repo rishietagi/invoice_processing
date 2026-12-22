@@ -1,4 +1,4 @@
-"""Generates the demo invoice PDFs into samples/ (repo root).
+"""Generates the demo invoice PDFs into backend/samples/.
 
     python -m scripts.make_samples
 
@@ -11,11 +11,9 @@ import dataclasses
 import json
 from decimal import Decimal as D
 
-from app.config import REPO_ROOT
+from app.config import SAMPLES_DIR
 
 from .invoice_pdf import InvoiceSpec, Line, render_invoice, render_scanned, totals
-
-SAMPLES_DIR = REPO_ROOT / "samples"
 
 APEX = dict(
     vendor_name="Apex Office Supplies Pvt Ltd",
@@ -163,7 +161,7 @@ SAMPLES: dict[str, InvoiceSpec] = {
 
 SCANNED = {"06_scan_no_po_kaveri_KPI-1187.pdf", "08_scan_clean_kaveri_KPI-1203.pdf"}  # image-only PDFs
 
-# Shown in the UI's sample picker (samples/manifest.json). Plain language, for an AP audience.
+# Shown in the UI's sample picker (backend/samples/manifest.json). Plain language, for an AP audience.
 MANIFEST = {
     "01_happy_path_apex_INV-0042.pdf": (
         "Clean invoice", "Apex Office Supplies bills against PO-4471. One line is 1% above the PO price.", "Approve"),

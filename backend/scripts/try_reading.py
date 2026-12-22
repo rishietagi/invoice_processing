@@ -1,6 +1,6 @@
 """Dev tool for step 5.1: run S0 (intake) -> S1 (read) -> S2 (AI extraction) on one PDF.
 
-    python -m scripts.try_reading ../samples/01_happy_path_apex_INV-0042.pdf
+    python -m scripts.try_reading samples/01_happy_path_apex_INV-0042.pdf
 """
 
 import sys
