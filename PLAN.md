@@ -15,8 +15,9 @@ Status key: ⬜ not started · 🟨 in progress · ✅ done
 
 ## Phase checklist
 - [x] P1: Map the process (`PROCESS_MAP.md`, `ASSUMPTIONS.md`, `DECISIONS.md` D-001–D-007)
-- [ ] P1 close-out: interview prep Q&A
-- [ ] P2: Design edge cases (pick 2–4, each tied to a money or control risk)
+- [x] P1 close-out: interview prep Q&A
+- [x] P2: Design edge cases (EC-A, EC-C, EC-D, EC-E; D-008 to D-015)
+- [x] P2 close-out: interview prep Q&A
 - [ ] P3: Architecture & stack (backend, DB, streaming, deployment)
 - [ ] P4: Data model
 - [ ] P5: Happy path end to end

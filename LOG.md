@@ -7,9 +7,22 @@
 ---
 
 ## Current state (overwrite this section each step)
-- **Phase:** 1 (Map the process). Docs written; interview-prep close-out pending.
-- **Next action:** Rishi answers the Phase 1 interview questions below, Claude gives feedback, then we start **Phase 2: Edge cases** (Rishi proposes, Claude challenges, pick 2–4, each tied to a money or control risk).
-- **Open questions waiting on Rishi:** Phase 1 interview answers.
+- **Phase:** 1 complete (interview prep done, feedback given). Starting Phase 2.
+- **Phase 2:** decisions written up. Waiting on Rishi's answers to the Phase 2 interview questions.
+  - **Edge-case set (D-008, confirmed):** EC-A disguised duplicate, EC-C PO overrun across split invoices, EC-D scanned invoice with no PO number (Hold + suggested PO), EC-E bank details changed. The happy path includes a 1%-over line that still approves.
+  - **Rules recorded as defaults (Rishi didn't object):** D-009 duplicates, D-010 tolerance, D-011 line matching, D-012 ledger, D-013 bank check, D-014 no-PO handling, D-015 India locale.
+  - The edge-case table is in PROCESS_MAP.md §7.
+- **Phase 2 interview prep is done.** Feedback given:
+  - Q1: only EC-D is a messy input; A, C and E are controls. Frame the set by money leak and by layer. Currency and tax are covered by rules; the 2%/₹500 tolerance is a separate rule.
+  - Q2: don't cite GRN (we're 2-way). The real answer is *authorisation* (the PO is the spending approval), plus the cascade risk of a wrong PO, plus "No PO, no pay" keeping vendors disciplined.
+- **Next action:** **Phase 3: Architecture & stack**: backend (FastAPI vs Next API routes), DB (Postgres vs SQLite vs DuckDB), streaming (SSE vs polling), deployment. Claude also verifies current Gemini model IDs and the structured-output API from Google's docs.
+- **Open questions waiting on Rishi:** Phase 2 interview answers. Is an approval-limit rule wanted? (Currently parked, A-16.)
+- **Phase 2 interview questions:**
+  - Q1: "Why these four edge cases and not, say, currency mismatch or tax errors?"
+  - Q2: "Your system is 95% sure which PO a no-PO invoice belongs to. Why not just approve it?"
+- **Interview-prep notes:**
+  - Q1: Rishi has the core idea (rules set by humans approve, not AI). Strengthen it with "management by exception" and the evidence trail.
+  - Q2: the missing term was **GRN (Goods Receipt Note)**. The gap is paying for goods not yet or not fully received; the mitigation is the PO balance cap plus 3-way matching as the next step.
 - **Code status:** No application code yet.
 - **How to run locally:** n/a yet.
 
@@ -40,9 +53,11 @@
 - D-007: Gemini, with native PDF/image input; model configurable
 - **Open for Phase 3:** backend (FastAPI vs Next API routes), DB (Postgres vs SQLite vs DuckDB), streaming (SSE vs polling), deployment.
 
-## Pending: Phase 1 interview prep
-- **Q1:** "Why does your system ever auto-approve? Wouldn't an AP team feel safer if a human saw everything?"
-- **Q2:** "You chose a 2-way match. What risk does that leave open, and how would you explain that gap to a CFO?"
+- D-008 to D-015: edge-case set and its rules (see Current state above)
+
+## Phase 1 interview prep (done)
+- Q1, auto-approve: the answer is "humans approve in advance by writing the rules", plus "management by exception" and the audit trail.
+- Q2, 2-way gap: GRN = Goods Receipt Note. The risk is paying for goods not received; exposure is capped by the PO balance. 3-way is the next step, and 2-way is standard for services.
 
 ---
 

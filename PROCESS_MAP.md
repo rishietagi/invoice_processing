@@ -36,15 +36,20 @@ An AP clerk at a mid-size company opens hundreds of PDF invoices a month. For ea
  S3 VALIDATE EXTRACTION (rules) ── required fields, line math, subtotal+tax=total,
    │                  date sanity, confidence ≥ threshold, value appears in text
    │            ◆ flags carried forward; verdict can be at most HOLD
- S4 VENDOR CHECK ── tax ID, then normalised name/alias vs vendor master
+ S4 VENDOR CHECK ── GSTIN, then normalised name/alias vs vendor master
+   │                 + bank account/IFSC vs vendor master (EC-E)
    │            ◆ unknown → HOLD · blocked → REJECT · inactive → HOLD
- S5 DUPLICATE CHECK ── vs all prior invoices
-   │            ◆ exact dup → REJECT · probable dup → HOLD
- S6 PO MATCH ── explicit ref → lookup; implied → candidate search
-   │            ◆ not found / closed / wrong vendor / currency mismatch / ambiguous → HOLD
- S7 RECONCILE ── line ↔ PO line; price variance; qty vs remaining;
-   │              invoice total vs remaining PO balance (split invoices); tax rate
-   │            ◆ outside tolerance → HOLD (with variance shown)
+   │            ◆ bank details differ → HOLD (overrides a clean result)
+ S5 DUPLICATE CHECK ── vs prior Approved/Held invoices (EC-A, D-009)
+   │            ◆ exact dup (GSTIN + number + total) → REJECT
+   │            ◆ same number/diff total · suspected · same service period → HOLD
+ S6 PO MATCH ── explicit ref → lookup
+   │            ◆ not found / closed / wrong vendor / non-INR → HOLD
+   │            ◆ NO PO REF (EC-D) → HOLD + ranked suggested POs; reviewer confirms
+ S7 RECONCILE ── line ↔ PO line (item code → description → unmatched);
+   │              overcharge vs min(2%, ₹500); under-billing > 10%;
+   │              qty & value vs OPEN amount on PO ledger (EC-C); GST math & rate
+   │            ◆ outside tolerance / over open amount → HOLD (with variance shown)
  S8 DECIDE (rules) ── any REJECT rule → REJECT; any HOLD rule → HOLD;
    │                   all checks positively passed → APPROVE
  S9 EXPLAIN (LLM) ── plain-English summary of the rule results
@@ -83,13 +88,24 @@ Legend: **✗** = technical failure point · **◆** = business decision point
 - **Recommended next action:** e.g. "Ask vendor for a corrected invoice" or "Buyer to confirm price change"
 - **Per-stage status and timestamps:** these drive the live run view
 
-## 7. AP-manager sanity check
+## 7. Edge cases (Phase 2, see D-008)
+
+| ID | Scenario | Stage that catches it | Verdict | What the AP team sees |
+|---|---|---|---|---|
+| Happy | Clean invoice, one line 1% over the PO price | S7 | **Approve** | "Line 2 +1.0%, within tolerance (limit: lower of 2% / ₹500)" |
+| EC-A | Same invoice resubmitted as "INV42" instead of "INV-0042" | S5 | **Reject** | "Exact duplicate of INV-0042 (Run #3, Approved): same GSTIN, number, total" |
+| EC-C | Third split invoice bills more than is left on the PO | S7 | **Hold** | "PO-4471 line 1: 100 ordered, 60 billed, this invoice bills 60 → 20 over" |
+| EC-D | Scanned invoice with no PO number | S6 | **Hold** + suggestion | "No PO, no pay. Likely PO-4471: 3/3 lines match, amount within 0.5%. Confirm?" |
+| EC-E | Perfect invoice, but new bank account | S4 | **Hold** | "Bank details differ from vendor master (…4821 vs …7730). Verify by phone using a known contact." |
+
+## 8. AP-manager sanity check
 | An AP manager asks… | Our answer |
 |---|---|
 | "Can it pay the same invoice twice?" | No. The duplicate check runs before any approval, compares against already-approved invoices, and catches near-duplicates (reformatted invoice numbers, same amount and date). |
 | "What if it misreads a number?" | Low confidence, or a value not found in the source document, means Hold. It never guesses. |
 | "Vendor split the PO across 3 invoices?" | We track how much of each PO line is already invoiced; an invoice can only consume what's left. |
 | "Where's my audit trail?" | Every stage, input, rule and value is stored for every run. |
-| "What about fraud, like changed bank details?" | Candidate edge case for Phase 2: compare bank details with the vendor master and Hold on any mismatch. |
+| "What about fraud, like changed bank details?" | Edge case EC-E: bank details are compared with the vendor master, and any mismatch holds the invoice even if everything else is perfect. |
+| "Vendor forgot the PO number?" | Edge case EC-D: "No PO, no pay." The invoice is held, but the system suggests the likely PO and a reviewer confirms with one click. |
 | "Does it handle scans?" | Yes. Gemini reads images natively, so scans use the same extraction path, with stricter checks (see ASSUMPTIONS #15). |
 | "Who has the final say on a Hold?" | A human reviewer, who resolves it in the UI with a mandatory note (stretch item, D-004). |
