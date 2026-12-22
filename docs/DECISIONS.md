@@ -529,6 +529,173 @@ Mitigation: keep the code Vercel-friendly from the start (`app` entrypoint, no l
 5. **The approval guard (DEC-INCOMPLETE).** Approve needs every stage S3–S7 to have *run* and produced at least one **pass**. "No problems found" isn't enough. This is fail-closed in code.
 6. **Company identity in `policy.toml`** (`[company]`: name + GSTIN), used by EXT-BILL-TO and TAX-TYPE.
 
+---
+
+## D-031: Pipeline mechanics decided while building 5.3
+*Date: 2026-12-22 · Phase 5 · Claude's choices, flagged to Rishi*
+
+1. **S8 commits the verdict and the ledger posting in ONE database transaction.** The process map originally had S10 post the ledger.
+   - Why: the system verdict is immutable once written (D-023). If the ledger posting failed *after* an "approve" was written, we'd have an approval with no draw-down, or a verdict we're not allowed to correct.
+   - Now S8 does all of this atomically: lock the PO lines (`FOR UPDATE`), re-check the open balance under the lock, post the entries, mark the invoice approved (the unique-index backstop fires here), and write the verdict.
+   - If the balance changed concurrently → **LEDGER-CHANGED** (Hold). If a twin was approved concurrently → **DUP-RACE** (Hold).
+   - S10 just records completion and reports what was posted.
+2. **The explanation is grounded too.**
+   - Every number in the AI's explanation must appear in the facts it was given; otherwise the draft is discarded and the template is used.
+   - When nothing was extracted (e.g. stopped at intake), the AI is **not called at all**.
+   - Lesson from the live test: the AI called fields "missing" that were only *skipped*. The number check can't catch semantic drift, so we constrain the inputs: "not checked" is spelled out, and "the only problems are the listed rules" is in the prompt.
+3. **"Sticky" model.** S9 tries first whichever model just succeeded in S2. The primary has been returning 503s, and this avoids paying a timeout twice.
+4. **"Running" status is streamed but not committed separately.** It's saved together with the stage result, which halves the DB round trips. Results are still persisted before they're streamed (D-017).
+5. **The concurrency test (D-028) passes on real Postgres.** Two simultaneous copies → one Approve, one Hold (LEDGER-CHANGED). It runs in a throwaway schema and is opt-in (`RUN_DB_TESTS=1`).
+
+**Known limitation:** from India, each DB round trip to Neon (US-East) is about 250 ms, so a full run takes ~45–60 s locally. Deployed on Vercel next to Neon, this should drop to a few seconds plus the AI calls. Verify in Phase 8.
+
+---
+
+---
+
+## D-032: EC-A and EC-C built (Phase 6, part 1)
+*Date: 2026-12-22 · Phase 6 · Rishi asked for both edge cases together; details are Claude's, flagged*
+
+1. **PO-4471 quantities raised to 500 reams / 100 boxes / 40 staplers** (from 200 / 50 / 20).
+   - Why: the happy path used 100% of the PO, so any repeat invoice would *also* be stopped by the ledger.
+   - Now the happy path is a partial draw-down, and each duplicate case is stopped by the duplicate rule *alone*. The demo proves each control on its own merit.
+2. **Disguised-duplicate rules added (D-009 completed):**
+   - **DUP-SUSPECT:** different number, same vendor + total (±₹1) + PO, within 30 days, non-recurring POs → Hold, with both invoices side by side.
+   - **DUP-PERIOD:** recurring PO, same service period already billed → Hold.
+   - **DUP-PERIOD-MISSING:** recurring PO with no service period printed → Hold ("can't tell which month is billed").
+   - Service periods are normalised ("December 2026" = "Dec-2026" = "12/2026"). Monthly invoices for different months are *not* flagged, so there's no alert fatigue.
+3. **S5 looks up the PO by reference** (a shared pure function, `lookup_po`), because duplicate checks need "same PO" but S5 runs before S6.
+4. **The LEDGER-OVERRUN message now states the open amount** ("60 already billed (40 still open)"). Found live: the AI explanation used "40" (it computed 100 − 60), the number guard rejected it because it wasn't in the facts, and the template was used. The fix is to give the human, and the AI, the number explicitly.
+5. **Notable observations (e.g. a near-miss within tolerance) are passed to the explanation only for approvals.** On a rejected duplicate they were irrelevant noise.
+
+**Demo samples (run in order on a freshly reset DB):**
+
+| Sample | Expected | Live result |
+|---|---|---|
+| 01 happy | APPROVE | ✅ RUN-0001 |
+| 02 "INV42" | REJECT, DUP-EXACT only | ✅ RUN-0002 |
+| 03 "AOS/2026/118" | HOLD, DUP-SUSPECT only | ✅ RUN-0003 |
+| 04 split 1 (60 + 60) | APPROVE, IGST | ✅ RUN-0004 |
+| 05 split 2 (60 + 40) | HOLD, LEDGER-OVERRUN only (laptops 20 over; bags 40 of 40 OK) | ✅ RUN-0005 |
+
+---
+
+## D-033: EC-D and EC-E built (Phase 6, part 2)
+*Date: 2026-12-22 · Phase 6 · Claude's implementation details, flagged*
+
+1. **PO suggestions for invoices without a PO (EC-D, completes D-014).**
+   - Only the vendor's **open** POs are ranked. Closed ones are listed as excluded.
+   - Score out of 100:
+     - 60 × share of invoice lines matched (same deterministic cascade as S7)
+     - 25 × share of rates within tolerance
+     - 15 × share of quantities within the open balance
+   - "Strong match" = all three at 100%. The top 3 are shown with their evidence.
+   - The verdict is always **Hold**. The system never pays against a PO the vendor didn't cite. S7 is skipped until a reviewer confirms the PO; the confirm-and-recheck action comes with the D-004 review UI.
+2. **The bank-detail rule (EC-E, D-013) lives in S4.**
+   - Exact match after format normalisation. Account *or* IFSC different → **Hold**.
+   - Numbers are masked (••••4821).
+   - The next action names the **phone number on file**, never the one on the invoice.
+   - No bank details printed → info. Invoice has bank details but none are on file → Hold.
+3. **Scanned test data is genuinely a scan.** The rendered invoice is rasterised (150 dpi greyscale), rotated ~0.7°, with noise, blur and JPEG compression, saved as an image-only PDF with 0 characters of text layer. Pillow comes via pdfplumber, so no new dependency.
+4. **Model re-test on a scan (the D-027 caveat) PASSED.** `gemini-3.5-flash-lite` read the scanned invoice 100% correctly: GSTIN, number, date, both lines, all amounts, bank details, and no PO. The model choice stands.
+5. **GST half-rate fix (found live).**
+   - On the Orbit invoice, the fallback model copied "CGST @ 9%" into the line's GST rate, and TAX-RATE wrongly held "9% vs PO 18%".
+   - Fixes:
+     - the rule now accepts half the PO rate on CGST + SGST invoices (9% + 9% = 18% is how intra-state GST is printed)
+     - the prompt now says a line's GST rate is only what's printed on that line
+   - A genuinely wrong rate (e.g. 12%) still holds.
+
+---
+
+## D-034: UI direction "Stamp & ledger", plus human review in scope (Phase 7)
+*Date: 2026-12-22 · Phase 7 · Direction chosen by Rishi; details by Claude*
+
+**Options:** Stamp & ledger · Bank statement · Operations console.
+
+**Chosen:** Stamp & ledger.
+
+**The design system:**
+- **Colours:**
+  - paper `#F3F6F2` (cool, faintly green ledger paper, deliberately not warm cream), sheet `#FBFCFA`
+  - ink-navy `#1C2541`, secondary `#4A5468`, rules `#D6DED5`
+  - approve `#2F6B4F`, hold `#94590A` (text) / `#A86A12` (stamp ink), reject `#B3261E`
+- **Type:** IBM Plex Sans, with tabular figures for all money. Plex Sans Condensed Bold only for the stamp, the only place capitals appear.
+- **Layout:** the real invoice (rendered to an image by `GET /runs/{id}/preview.png`, so there's no browser PDF chrome) on the left. The 11 checks are ruled ledger rows (numbered, because they're a real sequence) on the right.
+- **The one bold element:** the verdict stamp, pressed onto the blank lower half of the invoice with an uneven-ink mask. It animates once, only when the verdict arrives live, and respects reduced motion. A reviewer's decision adds a second, smaller stamp ("APPROVED by Priya").
+- **Plain language:** rule codes are translated for people (BANK-MISMATCH → "bank details changed"), and RUN numbers in messages are links (so "compare with RUN-0001" is one click). Passed checks are quiet ticks; only problems get filled markers.
+
+**Scope pulled forward (we're ahead of plan):** human review (D-004) and confirm-PO-and-re-check (D-014).
+- `POST /runs/{id}/review` takes approve / reject / confirm_po. Reviewer name and note are mandatory.
+- Approve goes through the same locked ledger re-check (a person can't approve past the PO balance). Confirm PO re-runs every check against that PO.
+- The system verdict is never changed; the review sets the final outcome.
+- Also added: `GET /samples` + `POST /samples/{file}/runs` (the sample picker, A-05), `GET /stats` (dashboard), and a shared `app/ledger.py`.
+
+**Live-tested review flows:**
+- no note → refused
+- approve without a PO → refused
+- confirm PO-4474 on the scan → re-checked and approved
+- approve the overrun → refused ("only 40 open")
+- approve the bank change after a call-back → approved
+- review an approved run → refused
+
+**History page (Rishi asked for a list where a person can see everything approved, rejected and on hold, and act on it):**
+- `/history` opens on a **review queue**: "Waiting for review" first, then Approved, Rejected and All, with search by vendor, invoice number or RUN id.
+- Each row opens the invoice with the review panel. **Approve/reject is deliberately NOT a one-click button in the list**: approving needs a name, a note and the evidence on screen, so list-level approval would bypass the control.
+- Above the list:
+  - totals by outcome as **stat tiles** (count + compact ₹ in lakh/crore, icon + word), not a chart
+  - **"Why invoices stopped"** as a single-series horizontal bar list (one hue, values labelled next to the bars, a tooltip per bar)
+  - a line noting how many holds reviewers released (the D-023 measure)
+
+**Colours validated with the dataviz checker** (`validate_palette.js`), which failed the first draft:
+- The approve green and the bar blue read as grey.
+- Hold vs reject was too close (ΔE 13.8 < 15).
+
+Revised, now passing every check:
+- approve `#2B7A4E`
+- hold marks/stamp `#B98012`, with a separate darker hold **text** colour `#8A5A06` (5.4:1)
+- reject `#A51D3A`
+- bar `#2F64A8`
+
+All text versions are ≥ 4.8:1 on paper.
+
+**Redesign pass (Rishi: "pretty basic, make it look nice, change the font, remove Meridian Retail"; creative decisions delegated):**
+- **Name:** **Countersign** (a countersignature is the second signature confirming a document is in order), with a stamp-and-tick logomark. "Meridian Retail" is removed from the UI; it remains only as the Bill-To company inside the test invoices.
+- **Fonts:**
+  - **Newsreader** (serif, optical sizing) for headlines, verdicts and big amounts
+  - **Manrope** (sans, tabular figures) for the UI
+  - **Barlow Condensed Bold** for the stamp
+- **The checks are now an audit trail:**
+  - three phases (Reading the invoice / Checking it / Deciding)
+  - a rail that fills as checks settle, with an icon per check
+  - **"AI" tags on the only two AI steps** and a **time on every step**
+  - a live progress bar while running
+  - the money check (S7) and any problems open automatically when the run finishes
+- **Visual evidence, drawn from each rule's recorded evidence:**
+  - tolerance meter ("₹60 of ₹120 allowed")
+  - PO balance bar (billed before / this invoice / left, or the overrun in red)
+  - side-by-side comparisons for bank changes and duplicates
+  - PO-suggestion fit meter
+- **Verdict:** a large serif verdict plus a facts strip of PO, checks passed, **rules took X ms** and **AI reading took Y s**. That's the core principle, measured on screen.
+- **Home:**
+  - a serif headline and four "what gets checked" ticks
+  - an upload tray
+  - an illustration of three stamped sheets (static; the live stamp stays the one animation)
+  - prepared invoices as perforated paper slips, each with its expected verdict as a mini stamp
+- **The review re-check** (after confirm-PO) is now shown in "Ledger and reviews".
+
+**Follow-up (23 Dec, Rishi):** all stamp visuals were removed: the sample-slip mini stamps (now plain tinted tags), the header logomark, the hero illustration, and the verdict stamp on the invoice preview. The UI keeps the ledger palette, the serif/sans typography, the audit trail and the evidence visuals. The verdict is shown in the verdict block only. (The direction's name "Stamp & ledger" is now historical.)
+
+**Next.js 16 note:** with `cacheComponents` on, components that read the URL (`usePathname`, `useParams`) must sit inside `<Suspense>`. The header and run view are wrapped accordingly.
+
+**Design self-critique fixes (from screenshots via headless Edge + Playwright, dev-only):**
+- stamps moved off the figures
+- rule codes humanised
+- the post-review verdict leads with the reviewer's note
+- the Decide row shows the verdict colour
+- phone layout stacks the summaries
+
+---
+
 **Deferred to Phase 6** (edge-case depth):
 - DUP-SUSPECT / DUP-PERIOD (EC-A)
 - BANK-MISMATCH (EC-E)

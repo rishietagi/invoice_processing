@@ -10,7 +10,7 @@ from .results import RuleResult, StageReport
 from .s3_validate import validate
 from .s4_vendor import VendorMatch, check_vendor
 from .s5_duplicates import check_duplicates, check_file_duplicate
-from .s6_po import match_po
+from .s6_po import lookup_po, match_po
 from .s7_reconcile import reconcile
 from .s8_decide import Decision, decide
 
@@ -41,7 +41,7 @@ def evaluate(
     intake = [r for r in [check_file_duplicate(file_hash, priors)] if r] if file_hash else []
     invoice, s3 = validate(extraction, pdf_text, is_scanned, today)
     vendor, s4 = check_vendor(invoice, master)
-    s5 = check_duplicates(invoice, vendor, priors)
+    s5 = check_duplicates(invoice, vendor, priors, lookup_po(invoice.po_reference_norm, master))
     po, s6 = match_po(invoice, vendor, master)
     s7 = reconcile(invoice, po, vendor)
     stages = [s3, s4, s5, s6, s7]

@@ -54,7 +54,7 @@ def decide(stages: list[StageReport], extra_rules: list[RuleResult] | None = Non
         verdict, reasons = "approve", []
 
     if verdict == "approve":
-        passed = sum(1 for r in all_rules if r.outcome == "pass")
+        passed = sum(1 for s in stages if s.stage in REQUIRED_STAGES for r in s.rules if r.outcome == "pass")
         decision_rules.append(RuleResult("DEC-APPROVE", STAGE, "pass",
                                          f"All {passed} checks passed with evidence across stages S3–S7.", {"checks_passed": passed}))
         next_action = "Release for payment on the due date."

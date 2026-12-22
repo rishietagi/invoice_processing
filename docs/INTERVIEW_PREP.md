@@ -32,6 +32,37 @@ Updated at the end of each phase. **Practise saying the model answers out loud i
 - "The duplicate check and the PO ledger cover each other's blind spots."
 - "A wrong Hold costs a reviewer two minutes. A wrong Approve costs real money. That asymmetry drives every design choice."
 
+## Stories from the build (true, specific, and yours: use them)
+Interviewers remember concrete stories more than principles. Each one below happened on 22 Dec 2026.
+
+1. **The verification layer caught the AI on its first real invoice.**
+   - The invoice printed CGST ₹5,369.40 and SGST ₹5,369.40 but no "total GST" line. Gemini *calculated* ₹10,738.80 and returned it as if printed, despite being told never to compute.
+   - The grounding check (is every value actually in the PDF text?) flagged it.
+   - Fix: a value that isn't printed is accepted only if code can prove it's derived from verified values, and it's labelled "derived, not printed".
+   - *"I didn't just tell the AI not to calculate. I checked, and the check caught it."*
+2. **The fallback was needed on day one.**
+   - The best-looking model returned "503 high demand", another hung for minutes, and the primary we chose returned 503 during real runs.
+   - Every time, the fallback model read the invoice, or the run would have been held, never approved.
+   - Hence explicit timeouts, no hidden SDK retries, and a visible "primary → fallback → Hold" chain.
+3. **The AI explanation said something false, and it taught me something.**
+   - For a rejected duplicate file, the AI wrote that the vendor and total were "missing". They were only *skipped*.
+   - My numeric guard (every number in the explanation must come from the facts) couldn't catch a *meaning* error.
+   - Fix: control the inputs. Spell out "not checked", state that "only the listed rules are problems", and don't call the AI at all when nothing was read.
+   - *"Guardrails on outputs aren't enough; you also constrain what the model is told."*
+4. **The explanation guard rejected a *true* number, on principle.**
+   - On the split-invoice overrun, the AI wrote "40 laptops remaining" (it computed 100 − 60).
+   - The guard discarded the draft, because 40 wasn't in the facts it was given, and the template was used instead.
+   - The fix wasn't to loosen the guard but to put "(40 still open)" in the rule's own message. *"The AI may restate facts; it may not do arithmetic we haven't verified."*
+5. **Testing on real AI output found a flaw in *my* rule, not the AI's.**
+   - On the bank-change invoice, the AI copied "CGST @ 9%" into the line's GST rate, and my rule held the invoice for "9% vs PO 18%".
+   - But 9% CGST + 9% SGST *is* 18%: that's how same-state GST is printed in India. The rule was naive.
+   - Fixed: half-rate on CGST/SGST invoices is accepted, while a genuinely wrong rate still holds.
+   - *"Unit tests with perfect data passed; the live run with real AI output found the gap. That's why I test end to end."*
+6. **The cheap model read a real scan perfectly.** I'd chosen the lite model on a clean PDF, with "re-test on scans" as an open caveat. On a tilted, noisy, image-only scan it got every field right. I closed the caveat with evidence instead of assuming.
+7. **The race condition, proven on a real database.**
+   - Two copies of the same invoice were processed at the same instant. Both passed the duplicate check, because neither was approved yet.
+   - The database lock + balance re-check stopped the second (LEDGER-CHANGED → Hold). The ledger was posted exactly once.
+
 ---
 
 ## Phase 1: Process map
@@ -129,3 +160,52 @@ Updated at the end of each phase. **Practise saying the model answers out loud i
 - **The database as the last line of defence:** constraints hold whatever code path writes the data.
 
 **Analogy for a non-technical buyer:** "The cashier checks every cheque, and the bank still won't clear the same cheque number twice."
+
+---
+
+## Phase 5: Happy path end to end
+### Q1. "Your system uses AI to read invoices. How do you know it isn't making numbers up?"
+**Model answer:**
+> "Nothing the AI reads is trusted until code verifies it. For text PDFs, every key value has to appear in the document's own text layer, which I read separately with pdfplumber. The line items, GST and total have to add up. The GSTIN has to pass its check digit. And approval needs every check to pass with evidence. Anything off goes to Hold, never Approve. It works in practice: on the very first invoice, the AI calculated a GST total that wasn't printed, and the cross-check caught it."
+
+**Why it works:** Three independent layers (grounding, arithmetic, format), plus the fail-closed rule and a true story as proof.
+
+**Trap to avoid:** stopping at the mechanism. The story at the end is what makes it memorable.
+
+### Q2. "What happens if Gemini goes down in the middle of your live demo?"
+**One-liner:** "Each call has a timeout. If the main model fails, a fallback model from an older generation tries once. If both fail, the invoice is held, never approved. It's already happened for real: the main model returned 503s during testing and the fallback read the invoice."
+
+**Practical facts:**
+- Gemini limits are per Google *project*, not per key, so a backup key must come from a different project.
+- A 503 means Google is overloaded, not that you're over your quota.
+
+---
+
+## Phase 6: Edge cases
+### Q1. "Your bank-change check holds an invoice that is perfect in every other way. The vendor complains their payment is late. How do you defend that to the CFO?"
+**Model answer:**
+> "A day's delay costs the vendor a day. Paying a fraudster costs us the full amount, and it's usually gone for good: once money lands in a mule account, it's rarely recovered. Changed bank details are the most common sign of invoice fraud, and a fraudulent invoice is built to pass every other check. That's exactly why this one rule overrides a clean result. The fix is fast: one call to the number already on file, the vendor confirms, the vendor master is updated through its normal process, and the invoice is released the same day. It protects the vendor too, because otherwise their money gets stolen. And it only triggers when bank details change, not on every invoice."
+
+**Why it works:** The cost comparison (delay vs a loss you can't recover), plus fast resolution, plus the fact that call-back verification is a standard control auditors expect.
+
+**Trap to avoid:** mixing up the edge cases. "Perfect in every other way" = **EC-E (bank change)**. "No PO number" = EC-D. Rishi answered EC-D here the first time.
+
+### Q2. "Your suspected-duplicate rule will sometimes hold a genuine invoice. How did you pick 30 days and ±₹1, and how would you tune it once this is live?"
+**Model answer:**
+> "Same vendor, same PO and the same total to the paisa within a few weeks is very unlikely to be a coincidence, so it's worth a person's two minutes. Duplicates rarely carry the same date: the usual pattern is that the vendor isn't paid, someone re-raises the invoice weeks later with a new date or number, and it looks brand new. So I use a window, not an exact date. Thirty days roughly matches a net-30 payment cycle, which is when vendors chase; ±₹1 only absorbs rounding. Those are sensible defaults, not data-derived. Once live, I'd tune them with evidence: the system's verdict is never overwritten and every reviewer decision is recorded, so I can see how often reviewers approve a DUP-SUSPECT hold. Mostly approved means it's too sensitive, so I shorten the window or require matching line items. A real duplicate found later means I widen it. The thresholds live in a policy file that finance can change without code, and recurring invoices like rent are already handled separately by service month."
+
+**Why it works:**
+- It explains *why a window and not the same date*.
+- It's honest that the defaults are judgment, not data.
+- It shows how to measure and tune, using an earlier design decision (D-023, the immutable system verdict next to the human outcome).
+
+**Trap to avoid:** assuming a duplicate must have the same date. Disguised duplicates are re-dated or renumbered resends.
+
+---
+
+## Phase 7: UI
+*(Questions asked. Model answers will be added after you answer.)*
+
+### Q1. "Reviewers can't approve straight from the list; they have to open each invoice. Isn't that slower than it needs to be?"
+
+### Q2. "The screen shows an AI-written explanation. What stops a reviewer from just trusting the AI's text instead of checking the evidence?"

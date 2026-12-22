@@ -1,29 +1,33 @@
 import type { Metadata } from "next";
-import { Geist, Geist_Mono } from "next/font/google";
+import { Suspense } from "react";
+import { Manrope, Newsreader } from "next/font/google";
+import { TooltipProvider } from "@/components/ui/tooltip";
+import { HeaderShell, SiteHeader } from "@/components/site-header";
 import "./globals.css";
 
-const geistSans = Geist({
-  variable: "--font-geist-sans",
-  subsets: ["latin"],
-});
+// Interface text: a clean modern sans with tabular figures, so money lines up.
+const sans = Manrope({ variable: "--font-ui", subsets: ["latin"] });
 
-const geistMono = Geist_Mono({
-  variable: "--font-geist-mono",
-  subsets: ["latin"],
-});
+// Headlines, verdicts and big amounts: a serif with the gravity of a bank statement.
+const display = Newsreader({ variable: "--font-display-face", subsets: ["latin"], axes: ["opsz"] });
+
 
 export const metadata: Metadata = {
-  title: "Invoice Decision Engine",
-  description: "Invoice PDF → PO match → reasoned Approve / Hold / Reject decision",
+  title: "Countersign: invoice checks",
+  description: "Every supplier invoice checked against its purchase order before it is paid.",
 };
 
 export default function RootLayout({ children }: LayoutProps<"/">) {
   return (
-    <html
-      lang="en"
-      className={`${geistSans.variable} ${geistMono.variable} h-full antialiased`}
-    >
-      <body className="min-h-full flex flex-col">{children}</body>
+    <html lang="en-IN" className={`${sans.variable} ${display.variable} h-full antialiased`}>
+      <body className="flex min-h-full flex-col">
+        <TooltipProvider delayDuration={200}>
+          <Suspense fallback={<HeaderShell active={null} />}>
+            <SiteHeader />
+          </Suspense>
+          <div className="flex flex-1 flex-col">{children}</div>
+        </TooltipProvider>
+      </body>
     </html>
   );
 }

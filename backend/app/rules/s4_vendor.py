@@ -6,6 +6,7 @@ can at most HOLD, because names are easy to imitate.
 
 from dataclasses import dataclass
 
+from ..validators import normalise_account_number, normalise_ifsc
 from .context import MasterData, NormInvoice, VendorRecord
 from .parsing import normalise_name
 from .results import RuleResult, StageReport
@@ -34,6 +35,47 @@ def find_vendor(inv: NormInvoice, master: MasterData) -> VendorMatch:
             if any(normalise_name(alias) == name for alias in vendor.aliases):
                 return VendorMatch(vendor, "alias")
     return VendorMatch(None, "none")
+
+
+def mask(account: str | None) -> str:
+    """Show only the last 4 digits of a bank account (D-013)."""
+    return f"••••{account[-4:]}" if account else "-"
+
+
+def check_bank(inv: NormInvoice, vendor: VendorRecord) -> RuleResult:
+    """EC-E (D-013): bank details on the invoice must match the vendor master EXACTLY (after format
+    normalisation only, never fuzzy). One digit different is exactly what impersonation fraud looks like.
+    A mismatch HOLDS even an otherwise perfect invoice; it is never a Reject, because vendors do change
+    banks legitimately. The fix goes through a call-back to the KNOWN contact, not this invoice."""
+    master_account = normalise_account_number(vendor.bank_account or "") or None
+    master_ifsc = normalise_ifsc(vendor.bank_ifsc or "") or None
+    if not inv.bank_account and not inv.bank_ifsc:
+        return RuleResult("BANK-NOT-PRINTED", STAGE, "info",
+                          "No bank details printed on the invoice; payment will go to the account in the vendor master.")
+    if not master_account:
+        return RuleResult("BANK-NO-MASTER", STAGE, "hold",
+                          f"The invoice gives bank details, but no bank account is on file for {vendor.legal_name}.",
+                          {"invoice_account": mask(inv.bank_account), "invoice_ifsc": inv.bank_ifsc},
+                          "Vendor-master team: verify and record the vendor's bank details before payment.")
+    differences = []
+    if inv.bank_account and inv.bank_account != master_account:
+        differences.append(f"account {mask(inv.bank_account)} vs {mask(master_account)} on file")
+    if inv.bank_ifsc and inv.bank_ifsc != master_ifsc:
+        differences.append(f"IFSC {inv.bank_ifsc} vs {master_ifsc} on file")
+    evidence = {"invoice_account": mask(inv.bank_account), "master_account": mask(master_account),
+                "invoice_ifsc": inv.bank_ifsc, "master_ifsc": master_ifsc}
+    if differences:
+        phone = vendor.known_contact_phone or "the contact in the vendor master"
+        return RuleResult(
+            "BANK-MISMATCH", STAGE, "hold",
+            "Bank details on the invoice differ from the vendor master: " + "; ".join(differences) + ". "
+            "Changed bank details are the most common sign of invoice fraud.",
+            evidence,
+            f"Do not pay. Call {vendor.legal_name} on {phone} (number on file, NOT any number on this invoice) to verify "
+            "the change; update the vendor master only through the vendor-master process.",
+        )
+    return RuleResult("BANK-MATCH", STAGE, "pass",
+                      f"Bank details match the vendor master (account {mask(master_account)}, IFSC {master_ifsc}).", evidence)
 
 
 def check_vendor(inv: NormInvoice, master: MasterData) -> tuple[VendorMatch, StageReport]:
@@ -88,7 +130,9 @@ def check_vendor(inv: NormInvoice, master: MasterData) -> tuple[VendorMatch, Sta
             {"status": vendor.status}, "Procurement: confirm whether the vendor should be reactivated.",
         ))
     else:
-        rules.append(RuleResult("VEN-STATUS", STAGE, "pass", f"Vendor status is active."))
+        rules.append(RuleResult("VEN-STATUS", STAGE, "pass", "Vendor status is active."))
+
+    rules.append(check_bank(inv, vendor))
 
     blocking = [r for r in rules if r.blocking]
     summary = f"{vendor.legal_name} ({vendor.code}) via {match.method}" + (

@@ -1,7 +1,7 @@
 po_number,line_no,item_code,description,billing_basis,quantity,uom,unit_price,gst_rate
-PO-4471,1,AOS-PPR-A4,A4 copier paper 75 GSM (ream of 500 sheets),quantity,200,ream,250.00,18
-PO-4471,2,AOS-PEN-BLU,Ballpoint pens blue (box of 50),quantity,50,box,120.00,18
-PO-4471,3,AOS-STP-24,Heavy-duty stapler 24/6,quantity,20,pcs,180.00,18
+PO-4471,1,AOS-PPR-A4,A4 copier paper 75 GSM (ream of 500 sheets),quantity,500,ream,250.00,18
+PO-4471,2,AOS-PEN-BLU,Ballpoint pens blue (box of 50),quantity,100,box,120.00,18
+PO-4471,3,AOS-STP-24,Heavy-duty stapler 24/6,quantity,40,pcs,180.00,18
 PO-4472,1,BIT-LT14-I5,Business laptop 14-inch (Core i5 / 16 GB / 512 GB SSD),quantity,100,pcs,62000.00,18
 PO-4472,2,BIT-BAG-15,Laptop backpack 15.6-inch,quantity,100,pcs,1450.00,18
 PO-4469,1,BIT-MON-24,24-inch LED monitor,quantity,40,pcs,11500.00,18

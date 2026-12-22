@@ -24,7 +24,10 @@ class ExtractedLine(BaseModel):
     uom: str | None = Field(description="Unit of measure as printed (pcs, box, month...)")
     unit_price: str | None = Field(description="Unit rate as printed, before tax")
     amount: str | None = Field(description="Line amount as printed")
-    gst_rate: str | None = Field(description="GST rate % for this line if printed, else null")
+    gst_rate: str | None = Field(
+        description="GST rate % ONLY if printed on this line itself (e.g. in a rate column of the line); "
+        "null if the rate only appears in the tax summary (e.g. 'CGST @ 9%')"
+    )
 
 
 class InvoiceExtraction(BaseModel):

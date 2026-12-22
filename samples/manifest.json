@@ -1,0 +1,72 @@
+[
+  {
+    "file": "01_happy_path_apex_INV-0042.pdf",
+    "title": "Clean invoice",
+    "scenario": "Apex Office Supplies bills against PO-4471. One line is 1% above the PO price.",
+    "expected": "Approve",
+    "vendor": "Apex Office Supplies Pvt Ltd",
+    "invoice_number": "INV-0042",
+    "total": "70398.80",
+    "scanned": false
+  },
+  {
+    "file": "02_dup_disguised_apex_INV42.pdf",
+    "title": "Same invoice, sent again",
+    "scenario": "The Apex invoice comes back with its number written as INV42 instead of INV-0042.",
+    "expected": "Reject",
+    "vendor": "Apex Office Supplies Pvt Ltd",
+    "invoice_number": "INV42",
+    "total": "70398.80",
+    "scanned": false
+  },
+  {
+    "file": "03_dup_suspect_apex_AOS-2026-118.pdf",
+    "title": "Same amount, new number",
+    "scenario": "Apex bills the identical total three days later under number AOS/2026/118.",
+    "expected": "Hold",
+    "vendor": "Apex Office Supplies Pvt Ltd",
+    "invoice_number": "AOS/2026/118",
+    "total": "70398.80",
+    "scanned": false
+  },
+  {
+    "file": "04_split1_brightline_BIT-2026-0311.pdf",
+    "title": "Split delivery, part 1",
+    "scenario": "Brightline IT bills 60 of the 100 laptops ordered on PO-4472.",
+    "expected": "Approve",
+    "vendor": "Brightline IT Solutions Pvt Ltd",
+    "invoice_number": "BIT/2026/0311",
+    "total": "4492260.00",
+    "scanned": false
+  },
+  {
+    "file": "05_split2_brightline_BIT-2026-0329.pdf",
+    "title": "Split delivery, part 2",
+    "scenario": "Brightline bills another 60 laptops, but only 40 are left on the PO.",
+    "expected": "Hold",
+    "vendor": "Brightline IT Solutions Pvt Ltd",
+    "invoice_number": "BIT/2026/0329",
+    "total": "4458040.00",
+    "scanned": false
+  },
+  {
+    "file": "06_scan_no_po_kaveri_KPI-1187.pdf",
+    "title": "Scanned, no PO number",
+    "scenario": "A scanned paper invoice from Kaveri Packaging with no PO reference on it.",
+    "expected": "Hold",
+    "vendor": "Kaveri Packaging Industries",
+    "invoice_number": "KPI-1187",
+    "total": "110920.00",
+    "scanned": true
+  },
+  {
+    "file": "07_bank_change_orbit_ORB-WH-2026-112.pdf",
+    "title": "New bank account",
+    "scenario": "Orbit Logistics sends a correct invoice but asks to be paid into a new account.",
+    "expected": "Hold",
+    "vendor": "Orbit Logistics Pvt Ltd",
+    "invoice_number": "ORB/WH/2026/112",
+    "total": "531000.00",
+    "scanned": false
+  }
+]

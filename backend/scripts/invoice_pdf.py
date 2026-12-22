@@ -107,6 +107,31 @@ def totals(spec: InvoiceSpec) -> dict[str, Decimal]:
     return {"subtotal": subtotal, "cgst": cgst, "sgst": sgst, "igst": igst, "tax": tax, "total": subtotal + tax}
 
 
+def render_scanned(spec: InvoiceSpec, dpi: int = 150, seed: int = 7) -> bytes:
+    """A realistic SCAN: the invoice rasterised to a greyscale image, slightly rotated, with sensor noise,
+    a little blur and JPEG compression, saved as an IMAGE-ONLY PDF (no text layer at all)."""
+    import random
+
+    import pdfplumber
+    from PIL import Image, ImageEnhance, ImageFilter
+
+    with pdfplumber.open(io.BytesIO(render_invoice(spec))) as pdf:
+        page = pdf.pages[0].to_image(resolution=dpi).original.convert("L")
+    rng = random.Random(seed)
+    page = page.rotate(rng.uniform(0.5, 0.9), resample=Image.BICUBIC, expand=False, fillcolor=255)
+    noise = Image.effect_noise(page.size, 18).convert("L")
+    page = Image.blend(page, noise, 0.06)
+    page = page.filter(ImageFilter.GaussianBlur(0.6))
+    page = ImageEnhance.Contrast(page).enhance(1.15)
+    page = ImageEnhance.Brightness(page).enhance(0.97)
+    jpeg = io.BytesIO()
+    page.save(jpeg, "JPEG", quality=55)
+    jpeg.seek(0)
+    out = io.BytesIO()
+    Image.open(jpeg).save(out, "PDF", resolution=dpi)
+    return out.getvalue()
+
+
 def render_invoice(spec: InvoiceSpec) -> bytes:
     buffer = io.BytesIO()
     doc = SimpleDocTemplate(

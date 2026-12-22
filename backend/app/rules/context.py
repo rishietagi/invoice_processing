@@ -73,6 +73,8 @@ class PriorInvoice:
     po_id: int | None
     final_outcome: str | None  # approved | rejected | pending_review | None (incomplete run)
     file_hash: str
+    service_period: str | None = None  # for recurring POs (DUP-PERIOD)
+    invoice_number_raw: str | None = None
 
     @property
     def display_id(self) -> str:

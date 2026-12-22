@@ -23,6 +23,7 @@ class Settings(BaseSettings):
 
     database_url: str = ""
     frontend_origin: str = "http://localhost:3000"
+    samples_dir: str = str(REPO_ROOT / "samples")  # demo invoices offered in the UI's sample picker
 
     @property
     def sqlalchemy_url(self) -> str:

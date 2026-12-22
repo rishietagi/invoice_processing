@@ -113,7 +113,7 @@ def reconcile(inv: NormInvoice, po: PoRecord | None, vendor: VendorMatch) -> Sta
     rules += _tax_rules(inv, po, matches)
 
     blocking = [r for r in rules if r.blocking]
-    summary = (f"{len(matches)} lines reconciled against {po.po_number}: prices, quantities and GST within policy"
+    summary = (f"{len(matches)} line{"s" if len(matches) != 1 else ""} reconciled against {po.po_number}: prices, quantities and GST within policy"
                if not blocking else f"{len(blocking)} reconciliation issue(s): " + ", ".join(sorted({r.code for r in blocking})))
     output = {"lines": [{
         "line": m.line.index, "description": m.line.description,
@@ -178,8 +178,9 @@ def _ledger_rule(pl: PoLineRecord, po: PoRecord, billed_qty: Decimal, billed_val
         if billed_value > pl.open_value + tol:
             return RuleResult(
                 "LEDGER-OVERRUN", STAGE, "hold",
-                f"{label}: {rupees(pl.line_value)} ordered, {rupees(pl.line_value - pl.open_value)} already billed, "
-                f"this invoice bills {rupees(billed_value)} → {rupees(billed_value - pl.open_value)} over the PO.",
+                f"{label}: {rupees(pl.line_value)} ordered, {rupees(pl.line_value - pl.open_value)} already billed "
+                f"({rupees(pl.open_value)} still open), this invoice bills {rupees(billed_value)} → "
+                f"{rupees(billed_value - pl.open_value)} over the PO.",
                 evidence, f"Buyer ({po.buyer_name or 'owner'}): raise a PO amendment or reject the excess.",
             )
         return RuleResult("LEDGER-BALANCE", STAGE, "pass",
@@ -190,7 +191,7 @@ def _ledger_rule(pl: PoLineRecord, po: PoRecord, billed_qty: Decimal, billed_val
     if billed_qty > pl.open_qty:
         return RuleResult(
             "LEDGER-OVERRUN", STAGE, "hold",
-            f"{label}: {qty(pl.quantity)} ordered, {qty(pl.quantity - pl.open_qty)} already billed, "
+            f"{label}: {qty(pl.quantity)} ordered, {qty(pl.quantity - pl.open_qty)} already billed ({qty(pl.open_qty)} still open), "
             f"this invoice bills {qty(billed_qty)} → {qty(billed_qty - pl.open_qty)} {pl.uom} over the PO.",
             evidence, f"Buyer ({po.buyer_name or 'owner'}): confirm the extra quantity (PO amendment) or reject the excess.",
         )
@@ -222,9 +223,14 @@ def _tax_rules(inv: NormInvoice, po: PoRecord, matches: list[LineMatch]) -> list
             rules.append(RuleResult("TAX-TYPE", STAGE, "pass",
                                     f"GST type correct ({'CGST + SGST, intra-state' if intra else 'IGST, inter-state'})."))
 
-    # Printed line rates must match the PO line rate.
+    # Printed line rates must match the PO line rate. On a CGST + SGST (intra-state) invoice a line may
+    # legitimately show the HALF rate (9% CGST + 9% SGST = 18%), so half the PO rate is also correct.
+    split_tax = bool((inv.cgst or 0) > 0 or (inv.sgst or 0) > 0)
     for m in matches:
-        if m.po_line is not None and m.line.gst_rate is not None and m.line.gst_rate != m.po_line.gst_rate:
+        if m.po_line is None or m.line.gst_rate is None:
+            continue
+        accepted = {m.po_line.gst_rate} | ({m.po_line.gst_rate / 2} if split_tax else set())
+        if m.line.gst_rate not in accepted:
             rules.append(RuleResult("TAX-RATE", STAGE, "hold",
                                     f"Line {m.line.index}: GST {m.line.gst_rate}% printed, PO line rate is {m.po_line.gst_rate}%.",
                                     {"line": m.line.index, "invoice_rate": m.line.gst_rate, "po_rate": m.po_line.gst_rate},

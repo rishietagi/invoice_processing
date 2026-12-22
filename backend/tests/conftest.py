@@ -101,6 +101,33 @@ def happy_extraction() -> InvoiceExtraction:
 
 
 def prior(run_id: int, *, vendor_id: int = 1, number: str = "INV42", total: str = "70398.80",
-          outcome: str | None = "approved", file_hash: str = "x", po_id: int | None = 1) -> PriorInvoice:
+          outcome: str | None = "approved", file_hash: str = "x", po_id: int | None = 1,
+          invoice_date: date = date(2026, 12, 15), service_period: str | None = None,
+          raw_number: str | None = None) -> PriorInvoice:
     return PriorInvoice(run_id=run_id, vendor_id=vendor_id, invoice_number_norm=number, total=Decimal(total),
-                        invoice_date=date(2026, 12, 15), po_id=po_id, final_outcome=outcome, file_hash=file_hash)
+                        invoice_date=invoice_date, po_id=po_id, final_outcome=outcome, file_hash=file_hash,
+                        service_period=service_period, invoice_number_raw=raw_number or number)
+
+
+def extraction_from_spec(spec) -> InvoiceExtraction:
+    """What a perfect reader would return for a sample spec (used to test edge cases offline)."""
+    from scripts.invoice_pdf import totals
+    t = totals(spec)
+    money = lambda v: f"{v:.2f}" if v else None  # noqa: E731
+    return InvoiceExtraction(
+        document_type="invoice", vendor_name=spec.vendor_name, vendor_gstin=spec.vendor_gstin,
+        buyer_name="Meridian Retail Pvt Ltd", buyer_gstin="29AAGCM7310P1ZY", invoice_number=spec.invoice_number,
+        invoice_date=spec.invoice_date, due_date=spec.due_date, po_reference=spec.po_number, currency="INR",
+        amounts_include_tax=False, subtotal=money(t["subtotal"]), cgst_amount=money(t["cgst"]),
+        sgst_amount=money(t["sgst"]), igst_amount=money(t["igst"]), tax_total=None, total=money(t["total"]),
+        bank_account_number=spec.bank_account, bank_ifsc=spec.bank_ifsc, bank_name=spec.bank_name,
+        service_period=spec.service_period,
+        line_items=[ExtractedLine(description=ln.description, item_code=ln.item_code, hsn_sac=ln.hsn,
+                                  quantity=f"{ln.quantity}", uom=ln.uom, unit_price=f"{ln.rate:.2f}",
+                                  amount=f"{ln.amount:.2f}", gst_rate=None) for ln in spec.lines],
+        low_confidence_fields=[], other_notes=None,
+    )
+
+
+def sample_text(name: str) -> str:
+    return read_pdf(render_invoice(SAMPLES[name])).text

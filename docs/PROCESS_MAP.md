@@ -52,9 +52,11 @@ An AP clerk at a mid-size company opens hundreds of PDF invoices a month. For ea
    │            ◆ outside tolerance / over open amount → HOLD (with variance shown)
  S8 DECIDE (rules) ── any REJECT rule → REJECT; any HOLD rule → HOLD;
    │                   all checks positively passed → APPROVE
- S9 EXPLAIN (LLM) ── plain-English summary of the rule results
-   │            ✗ LLM fails → template text. Never changes the verdict.
- S10 RECORD ── run + stage results + rules fired saved; on APPROVE, PO balance updated
+   │                   + in ONE transaction: verdict + (if approve) lock PO lines, re-check
+   │                     balance, post ledger (D-031) ◆ balance changed / twin approved → HOLD
+ S9 EXPLAIN (LLM) ── plain-English summary of the rule results (numbers grounded in facts)
+   │            ✗ LLM fails or invents a number → template text. Never changes the verdict.
+ S10 RECORD ── run marked complete; reports ledger entries posted
    ▼
 [Decision card: verdict · rules triggered with values · next action/owner · full trail]
         │
@@ -92,11 +94,12 @@ Legend: **✗** = technical failure point · **◆** = business decision point
 
 | ID | Scenario | Stage that catches it | Verdict | What the AP team sees |
 |---|---|---|---|---|
-| Happy | Clean invoice, one line 1% over the PO price | S7 | **Approve** | "Line 2 +1.0%, within tolerance (limit: lower of 2% / ₹500)" |
-| EC-A | Same invoice resubmitted as "INV42" instead of "INV-0042" | S5 | **Reject** | "Exact duplicate of INV-0042 (Run #3, Approved): same GSTIN, number, total" |
-| EC-C | Third split invoice bills more than is left on the PO | S7 | **Hold** | "PO-4471 line 1: 100 ordered, 60 billed, this invoice bills 60 → 20 over" |
-| EC-D | Scanned invoice with no PO number | S6 | **Hold** + suggestion | "No PO, no pay. Likely PO-4471: 3/3 lines match, amount within 0.5%. Confirm?" |
-| EC-E | Perfect invoice, but new bank account | S4 | **Hold** | "Bank details differ from vendor master (…4821 vs …7730). Verify by phone using a known contact." |
+| Happy (01) | Clean invoice, one line 1% over the PO price | S7 | **Approve** | "Pens ₹121.20 vs PO ₹120.00 (+1%). Overcharge ₹60 within tolerance (limit ₹120)" |
+| EC-A (02) | Same invoice re-sent as "INV42" instead of "INV-0042" | S5 | **Reject** | "'INV42' is the same as 'INV-0042' already APPROVED in RUN-0001 (same vendor, same total)" |
+| EC-A (03) | Different number "AOS/2026/118", 3 days later, same total + PO | S5 | **Hold** | "Suspected duplicate: same vendor, same PO and same total as INV-0042… different number" |
+| EC-C (04→05) | Split 1 (60 laptops + 60 bags) approves; split 2 (60 + 40) overruns | S7 | Approve → **Hold** | "PO-4472 line 1: 100 ordered, 60 already billed (40 still open), this invoice bills 60 → 20 over" |
+| EC-D (06) | Image-only scan, no PO number, no item codes | S6 | **Hold** + suggestion | "No PO, no pay. Suggested: PO-4474 (strong match: 2/2 lines, rates within tolerance, quantities within open balance)" |
+| EC-E (07) | Perfect invoice, but new bank account + "please update your records" note | S4 | **Hold** | "Account ••••4821 vs ••••7730 on file; IFSC YESB… vs ICIC…. Call +91 80 5550 0505 (number ON FILE, not on this invoice)" |
 
 ## 8. AP-manager sanity check
 | An AP manager asks… | Our answer |
