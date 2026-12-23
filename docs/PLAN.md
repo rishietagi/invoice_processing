@@ -7,7 +7,7 @@ Status key: ⬜ not started · 🟨 in progress · ✅ done
 |---|---|---|---|
 | 1 | Tue 22 | Process map, edge cases, stack, data model | ✅ plus scaffold, DB, Gemini test, happy path, all 4 edge cases, review UI (far ahead) |
 | 2 | Wed 23 | Build | ✅ UI completed (History, POs, redesign), fresh samples 08–10, fixes; DB reset for the demo |
-| 3 | Thu 24 | **Phase 8: Deploy** to Vercel (2 projects) + Neon; verify live | 🟡 prep done (23 Dec) |
+| 3 | Thu 24 | **Phase 8: Deploy** to Vercel (2 projects) + Neon; verify live | ✅ live + E2E tested (23 Dec); post-test fixes local, need push |
 | 4 | Fri 25 | Phase 9: demo script + rehearsal on the live link | ⬜ |
 | 5 | Sat 26 | Buffer: polish anything the rehearsal exposes | ⬜ |
 | 6 | Sun 27 | Record the 5-minute video; final checks | ⬜ |

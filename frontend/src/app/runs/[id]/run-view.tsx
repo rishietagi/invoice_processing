@@ -197,10 +197,11 @@ export function RunView() {
         </div>
 
         <Tabs defaultValue="checks">
-          <TabsList variant="line" className="w-full justify-start border-b border-rule">
-            <TabsTrigger value="checks" className="flex-none px-3">The checks</TabsTrigger>
-            <TabsTrigger value="read" className="flex-none px-3" disabled={!invoice}>What was read</TabsTrigger>
-            <TabsTrigger value="trail" className="flex-none px-3" disabled={!detail}>Ledger and reviews</TabsTrigger>
+          {/* Tighter on phones so all three tabs fit a 360 px screen without sideways scrolling. */}
+          <TabsList variant="line" className="w-full justify-start gap-0 border-b border-rule sm:gap-1">
+            <TabsTrigger value="checks" className="flex-none px-1.5 sm:px-3">The checks</TabsTrigger>
+            <TabsTrigger value="read" className="flex-none px-1.5 sm:px-3" disabled={!invoice}>What was read</TabsTrigger>
+            <TabsTrigger value="trail" className="flex-none px-1.5 sm:px-3" disabled={!detail}>Ledger and reviews</TabsTrigger>
           </TabsList>
           <TabsContent value="checks" className="pt-4">
             <StageList order={stream.order} stages={stream.stages} done={stream.done} verdict={verdict} />

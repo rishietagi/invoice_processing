@@ -17,6 +17,7 @@ from .config import get_settings
 from .db import new_session
 from .review import ReviewError, review
 from .models import Invoice, LedgerEntry, PoLine, PurchaseOrder, ReviewAction, RuleResult, Run, StageResult, Vendor
+from .formatting import mask_account
 from .pipeline import run_summary, stage_dict, stream_run
 from .policy import get_policy
 from .rules.results import jsonable
@@ -301,8 +302,4 @@ def get_run_preview(run_id: int) -> Response:
 
 
 def _mask(account: str | None) -> str | None:
-    """Show only the last 4 digits of a bank account (D-013)."""
-    if not account:
-        return None
-    digits = account.replace(" ", "")
-    return "•" * max(len(digits) - 4, 0) + digits[-4:]
+    return mask_account(account)

@@ -26,7 +26,7 @@ from .explain import Facts, explain
 from .extraction.gemini_client import extract_invoice
 from .extraction.pdf_reader import check_intake, read_pdf
 from .extraction.schema import InvoiceExtraction
-from .formatting import rupees
+from .formatting import mask_account, rupees
 from .ledger import BalanceChanged, post_ledger
 from .models import Invoice, RuleResult as RuleRow, Run, StageResult
 from .repository import load_master, load_priors
@@ -61,11 +61,20 @@ def sse(event: str, data: dict) -> str:
 # Serialisation shared by the stream and the REST API
 # ---------------------------------------------------------------------------------------
 
+def _public_output(output: dict | None) -> dict | None:
+    """The S2 output carries the AI's raw extraction, including the bank account printed on the invoice.
+    The database keeps it (re-checks need it); anything sent to a browser shows only the last 4 digits (D-013)."""
+    extraction = (output or {}).get("extraction")
+    if not isinstance(extraction, dict) or not extraction.get("bank_account_number"):
+        return output
+    return {**output, "extraction": {**extraction, "bank_account_number": mask_account(str(extraction["bank_account_number"]))}}
+
+
 def stage_dict(stage: StageResult, rules: list[RuleRow]) -> dict:
     return {
         "code": stage.stage_code, "name": stage.stage_name, "seq": stage.seq, "status": stage.status,
         "summary": stage.summary, "skip_reason": stage.skip_reason, "duration_ms": stage.duration_ms,
-        "started_at": stage.started_at, "finished_at": stage.finished_at, "output": stage.output,
+        "started_at": stage.started_at, "finished_at": stage.finished_at, "output": _public_output(stage.output),
         "rules": [{"code": r.rule_code, "outcome": r.outcome, "message": r.message, "evidence": r.evidence}
                   for r in rules if r.stage_code == stage.stage_code],
     }

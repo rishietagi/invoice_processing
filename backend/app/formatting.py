@@ -30,3 +30,11 @@ def qty(value: Decimal) -> str:
     """200.000 -> '200', 12.5 -> '12.5'."""
     text = f"{Decimal(value).normalize():f}"
     return text
+
+
+def mask_account(account: str | None) -> str | None:
+    """Show only the last 4 digits of a bank account (D-013)."""
+    if not account:
+        return None
+    digits = account.replace(" ", "")
+    return "•" * max(len(digits) - 4, 0) + digits[-4:]

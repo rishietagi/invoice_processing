@@ -1,0 +1,140 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Invoice Processor: architecture</title>
+<!-- Source for architecture.png. Re-render: see docs/ARCHITECTURE.md, "Diagrams". -->
+<style>
+  :root { --ink:#1c2541; --ink2:#4a5468; --ink3:#8a93a6; --rule:#d9dde5; --paper:#f4f5f2; --sheet:#fbfbf9;
+          --ai:#6b4fbb; --ai-tint:#efeafb; --db:#1f5f8b; --db-tint:#e3eef7; --fe:#1f6f5c; --fe-tint:#e4f2ee; }
+  * { box-sizing:border-box; }
+  body { margin:0; background:var(--paper); font-family:"Segoe UI", system-ui, sans-serif; color:var(--ink); }
+  #diagram { position:relative; width:1600px; height:1130px; background:var(--paper); }
+  h1 { position:absolute; left:60px; top:34px; margin:0; font-family:Georgia, serif; font-weight:500; font-size:38px; }
+  .sub { position:absolute; left:60px; top:88px; margin:0; color:var(--ink2); font-size:17px; }
+  .box { position:absolute; border:2px solid var(--ink); border-radius:12px; background:var(--sheet); padding:16px 18px; }
+  .box h2 { margin:0; font-size:19px; }
+  .box .host { font-size:13px; color:var(--ink3); margin-top:2px; }
+  .box ul { margin:10px 0 0; padding-left:18px; font-size:14px; line-height:1.5; }
+  .box li b { font-weight:600; }
+  .inner { border:1.5px solid var(--rule); border-radius:8px; padding:8px 12px; margin-top:10px; background:#fff; }
+  .inner h3 { margin:0; font-size:14.5px; }
+  .inner p { margin:2px 0 0; font-size:13px; color:var(--ink2); line-height:1.4; }
+  .grid2 { display:grid; grid-template-columns:1fr 1fr; gap:0 10px; }
+  .fe { border-color:var(--fe); } .fe h2 { color:var(--fe); }
+  .ai { border-color:var(--ai); background:var(--ai-tint); } .ai h2 { color:var(--ai); }
+  .db { border-color:var(--db); background:var(--db-tint); } .db h2 { color:var(--db); }
+  .dev { border-style:dashed; border-color:var(--ink3); }
+  .vercel { position:absolute; border:2px dashed var(--ink3); border-radius:18px; }
+  .vercel span { position:absolute; top:-13px; left:20px; background:var(--paper); padding:0 8px; font-size:14px; font-weight:600; color:var(--ink2); }
+  svg { position:absolute; left:0; top:0; }
+  .label { position:absolute; font-size:13.5px; color:var(--ink); background:var(--paper); padding:2px 6px; line-height:1.35; }
+  .label b { font-weight:600; }
+</style>
+</head>
+<body>
+<div id="diagram">
+  <h1>Invoice Processor: architecture</h1>
+  <p class="sub">Two Vercel projects from one repo, a Neon Postgres database and the Gemini API. No servers to run; everything is free tier.</p>
+
+  <div class="vercel" style="left:40px; top:250px; width:1110px; height:520px;"><span>Vercel (Hobby), region iad1 (Washington, D.C.)</span></div>
+
+  <!-- Browser -->
+  <div class="box" style="left:560px; top:140px; width:420px;">
+    <h2>Browser</h2>
+    <div class="host">AP clerk / reviewer</div>
+  </div>
+
+  <!-- Frontend -->
+  <div class="box fe" style="left:70px; top:290px; width:440px; height:450px;">
+    <h2>Frontend</h2>
+    <div class="host">Vercel project, root <code>frontend/</code></div>
+    <ul>
+      <li><b>Next.js 16</b> (App Router), React 19, TypeScript</li>
+      <li><b>Tailwind CSS 4</b>, shadcn/ui on Radix</li>
+    </ul>
+    <div class="inner"><h3>Home</h3><p>Upload (drag and drop, 4 MB cap), edge cases, prepared invoices, future scope</p></div>
+    <div class="inner"><h3>Run view</h3><p>Live 11-stage audit trail (SSE), invoice preview, verdict, evidence visuals, review panel</p></div>
+    <div class="inner"><h3>History</h3><p>Review queue, outcomes, "why invoices stopped", search, PO balances with draw-down links</p></div>
+    <ul>
+      <li>Only <code>NEXT_PUBLIC_API_URL</code>; no secrets in the browser</li>
+    </ul>
+  </div>
+
+  <!-- Backend -->
+  <div class="box" style="left:610px; top:290px; width:510px; height:450px;">
+    <h2>Backend API</h2>
+    <div class="host">Vercel project, root <code>backend/</code>: one Python 3.14 function, up to 300 s</div>
+    <ul>
+      <li><b>FastAPI</b> + Pydantic; CORS allows the frontend only</li>
+    </ul>
+    <div class="grid2">
+      <div class="inner"><h3>Pipeline S0&ndash;S10</h3><p>Runs inside the SSE request; saves each stage as it ends; run lock; replay / resume</p></div>
+      <div class="inner"><h3>PDF reader</h3><p>pdfplumber: text layer, scan detection, preview image</p></div>
+      <div class="inner"><h3>Rules engine S3&ndash;S8</h3><p>~40 rule codes, pure Python, collects every exception</p></div>
+      <div class="inner"><h3>policy.toml</h3><p>Thresholds Finance owns: tolerance, dup window, GST rates</p></div>
+      <div class="inner"><h3>Review</h3><p>Approve / reject / confirm PO, then re-run every rule</p></div>
+      <div class="inner"><h3>Ledger</h3><p>Append-only PO draw-downs, written with the verdict</p></div>
+    </div>
+    <ul>
+      <li>Secrets in Vercel env vars: Gemini key, database URL</li>
+    </ul>
+  </div>
+
+  <!-- Gemini -->
+  <div class="box ai" style="left:1270px; top:330px; width:290px;">
+    <h2>Google Gemini API</h2>
+    <div class="host">AI: reads and explains, never decides</div>
+    <ul>
+      <li>Primary: gemini-3.5-flash-lite</li>
+      <li>Fallback: gemini-3.1-flash-lite</li>
+      <li>Structured output (JSON schema)</li>
+      <li>40 s timeout, no hidden retries</li>
+      <li>Both fail = Hold <code>EXT-FAILED</code></li>
+    </ul>
+  </div>
+
+  <!-- Neon -->
+  <div class="box db" style="left:610px; top:850px; width:510px;">
+    <h2>Neon Postgres</h2>
+    <div class="host">US-East, pooled connection (PgBouncer); SQLAlchemy 2 + psycopg 3</div>
+    <ul>
+      <li><b>Master data:</b> vendors, GSTINs, purchase orders, PO lines</li>
+      <li><b>Run records:</b> runs, invoices (incl. original PDF), stage results, rule results, reviews</li>
+      <li><b>ledger_entries:</b> append-only (DB triggers block update/delete); balances = a view</li>
+      <li>Money as NUMERIC, never float</li>
+    </ul>
+  </div>
+
+  <!-- Dev & tests -->
+  <div class="box dev" style="left:70px; top:850px; width:440px;">
+    <h2>Built and tested with</h2>
+    <ul>
+      <li><b>pytest:</b> 101 tests (rules, parsing, edge cases, masking) + opt-in race test on real Postgres</li>
+      <li><b>Playwright</b> (headless Edge): 208-check end-to-end test of the live site</li>
+      <li><b>Scripts:</b> setup_db (seed / reset), make_samples (reportlab PDFs), run_samples</li>
+    </ul>
+  </div>
+
+  <svg width="1600" height="1130" viewBox="0 0 1600 1130" aria-hidden="true">
+    <defs>
+      <marker id="a" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="8" markerHeight="8" orient="auto-start-reverse">
+        <path d="M0,0 L10,5 L0,10 z" fill="#1c2541"/>
+      </marker>
+    </defs>
+    <g stroke="#1c2541" stroke-width="2.2" fill="none">
+      <path d="M640,226 L380,286" marker-end="url(#a)"/>
+      <path d="M865,226 L865,286" marker-start="url(#a)" marker-end="url(#a)"/>
+      <path d="M1124,410 L1266,410" marker-start="url(#a)" marker-end="url(#a)"/>
+      <path d="M1124,530 L1266,530" marker-start="url(#a)" marker-end="url(#a)"/>
+      <path d="M865,744 L865,846" marker-start="url(#a)" marker-end="url(#a)"/>
+    </g>
+  </svg>
+  <div class="label" style="left:330px; top:220px;"><b>1.</b> loads the pages</div>
+  <div class="label" style="left:876px; top:240px;"><b>2.</b> JSON API + live stage stream (SSE)</div>
+  <div class="label" style="left:1132px; top:356px;"><b>read:</b> PDF in,<br>fields (JSON) out</div>
+  <div class="label" style="left:1132px; top:476px;"><b>explain:</b> rule<br>results in, text out</div>
+  <div class="label" style="left:876px; top:776px;">SQL: each stage saved as it finishes;<br>verdict + ledger in one transaction</div>
+</div>
+</body>
+</html>

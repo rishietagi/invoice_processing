@@ -1,0 +1,226 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Invoice Processor: workflow and checks</title>
+<!-- Source for workflow.png. Re-render: see docs/ARCHITECTURE.md, "Diagrams". -->
+<style>
+  :root { --ink:#1c2541; --ink2:#4a5468; --ink3:#8a93a6; --rule:#d9dde5; --paper:#f4f5f2; --sheet:#fbfbf9;
+          --ai:#6b4fbb; --ai-tint:#efeafb; --rules:#1f6f5c; --rules-tint:#e4f2ee;
+          --approve:#1f7a4d; --approve-tint:#e3f3ea; --hold:#a0620a; --hold-tint:#fbf0dc; --reject:#b3261e; --reject-tint:#fbe5e3; }
+  * { box-sizing: border-box; }
+  body { margin:0; background:var(--paper); font-family:"Segoe UI", system-ui, sans-serif; color:var(--ink); }
+  #diagram { width:1400px; padding:48px 56px 56px; background:var(--paper); }
+  h1 { font-family:Georgia, serif; font-weight:500; font-size:38px; margin:0; }
+  .sub { color:var(--ink2); font-size:17px; margin:8px 0 0; max-width:1000px; line-height:1.5; }
+  .legend { display:flex; gap:22px; margin:18px 0 28px; font-size:14px; color:var(--ink2); align-items:center; flex-wrap:wrap; }
+  .tag { display:inline-block; font-size:12px; font-weight:700; padding:2px 8px; border-radius:999px; letter-spacing:.02em; }
+  .tag.ai { background:var(--ai-tint); color:var(--ai); }
+  .tag.rules { background:var(--rules-tint); color:var(--rules); }
+  .tag.human { background:var(--hold-tint); color:var(--hold); }
+  .tag.future { background:var(--rule); color:var(--ink2); }
+  .start { display:flex; gap:14px; align-items:center; }
+  .pill { border:2px solid var(--ink); border-radius:12px; padding:12px 18px; background:var(--sheet); font-weight:600; font-size:16px; }
+  .pill.future { border-style:dashed; border-color:var(--ink3); color:var(--ink2); font-weight:500; }
+  .down { width:340px; text-align:center; color:var(--ink3); font-size:22px; line-height:1; padding:6px 0; }
+  .phase { border-top:2px solid var(--ink); margin-top:10px; padding-top:10px; }
+  .phase h2 { font-family:Georgia, serif; font-style:italic; font-weight:400; font-size:22px; margin:0 0 10px; color:var(--ink2); }
+  .phase h2 small { font-family:"Segoe UI", sans-serif; font-style:normal; font-size:14px; color:var(--ink3); margin-left:10px; }
+  .row { display:grid; grid-template-columns:340px 1fr; gap:28px; align-items:start; }
+  .stage { border:2px solid var(--ink); border-radius:10px; background:var(--sheet); padding:12px 14px; }
+  .stage.ai { border-color:var(--ai); }
+  .stage .n { display:inline-flex; width:26px; height:26px; border-radius:50%; border:1.5px solid currentColor; align-items:center; justify-content:center; font-size:13px; font-weight:700; margin-right:8px; }
+  .stage .name { font-weight:700; font-size:17px; }
+  .stage .what { font-size:13.5px; color:var(--ink2); margin-top:4px; line-height:1.4; }
+  .checks { margin:0; padding:10px 0 0; list-style:none; columns:2; column-gap:30px; font-size:14px; line-height:1.45; }
+  .checks.one { columns:1; }
+  .checks li { break-inside:avoid; padding:2px 0 2px 16px; position:relative; }
+  .checks li::before { content:""; position:absolute; left:2px; top:10px; width:6px; height:6px; border-radius:50%; background:var(--ink3); }
+  .checks li.r::before { background:var(--reject); }
+  .checks li.h::before { background:var(--hold); }
+  code { font-family:Consolas, monospace; font-size:12px; color:var(--ink3); }
+  .outcomes { display:grid; grid-template-columns:1fr 1fr 1fr; gap:22px; margin-top:6px; }
+  .out { border-radius:10px; padding:14px 16px; border:2px solid; }
+  .out h3 { margin:0 0 6px; font-size:19px; font-family:Georgia, serif; font-weight:500; }
+  .out p { margin:0; font-size:14px; line-height:1.45; color:var(--ink); }
+  .out.approve { border-color:var(--approve); background:var(--approve-tint); } .out.approve h3 { color:var(--approve); }
+  .out.hold { border-color:var(--hold); background:var(--hold-tint); } .out.hold h3 { color:var(--hold); }
+  .out.reject { border-color:var(--reject); background:var(--reject-tint); } .out.reject h3 { color:var(--reject); }
+  .review { margin-top:16px; border:2px dashed var(--hold); border-radius:10px; padding:14px 18px; background:var(--sheet); display:grid; grid-template-columns:260px 1fr; gap:22px; }
+  .review h3 { margin:0; font-size:18px; font-family:Georgia, serif; font-weight:500; }
+  .review ul { margin:0; padding-left:18px; font-size:14px; line-height:1.55; }
+  .principle { margin-top:22px; font-size:15px; color:var(--ink); border-left:4px solid var(--ink); padding:8px 14px; background:var(--sheet); }
+  .dot { display:inline-block; width:9px; height:9px; border-radius:50%; margin-right:6px; vertical-align:middle; }
+</style>
+</head>
+<body>
+<div id="diagram">
+  <h1>Invoice PDF to payment decision: the workflow</h1>
+  <p class="sub">Eleven stages in three phases. AI is used in two places only (reading the PDF and writing the explanation).
+     Every decision is made by deterministic rules, and every problem found is collected, not just the first.</p>
+  <div class="legend">
+    <span><span class="tag ai">AI</span> Gemini step</span>
+    <span><span class="tag rules">RULES</span> deterministic, runs in under 5 ms</span>
+    <span><span class="dot" style="background:var(--reject)"></span>can reject outright</span>
+    <span><span class="dot" style="background:var(--hold)"></span>holds for a person</span>
+    <span><span class="tag future">FUTURE</span> not built yet</span>
+  </div>
+
+  <div class="start">
+    <div class="pill">Invoice PDF: upload, or a prepared sample</div>
+    <div class="pill future">Email inbox (auto-read attachments) <span class="tag future">FUTURE</span></div>
+  </div>
+  <div class="down">&darr;</div>
+
+  <!-- ===== Phase 1 ===== -->
+  <div class="phase">
+    <h2>1. Reading the invoice</h2>
+    <div class="row">
+      <div class="stage"><span class="n">0</span><span class="name">Intake</span>
+        <div class="what">Is this a usable file?</div></div>
+      <ul class="checks">
+        <li class="h">Really a PDF, not empty, up to 4 MB <code>FILE-INVALID</code></li>
+        <li class="r">Exact same file already approved (SHA-256) <code>DUP-FILE</code></li>
+      </ul>
+    </div>
+    <div class="down">&darr;</div>
+    <div class="row">
+      <div class="stage"><span class="n">1</span><span class="name">Read document</span>
+        <div class="what">pdfplumber: text PDF or scan?</div></div>
+      <ul class="checks">
+        <li class="h">Opens and has pages <code>DOC-UNREADABLE</code></li>
+        <li>Under 40 characters of text = treated as a scan (no text to cross-check)</li>
+      </ul>
+    </div>
+    <div class="down">&darr;</div>
+    <div class="row">
+      <div class="stage ai"><span class="n">2</span><span class="name">Extract</span> <span class="tag ai">AI</span>
+        <div class="what">Gemini reads the PDF into a fixed JSON schema</div></div>
+      <ul class="checks">
+        <li>Primary model, then fallback model, 40 s timeout each</li>
+        <li class="h">Both fail = fail closed to Hold <code>EXT-FAILED</code></li>
+      </ul>
+    </div>
+  </div>
+  <div class="down">&darr;</div>
+
+  <!-- ===== Phase 2 ===== -->
+  <div class="phase">
+    <h2>2. Checking it <small>all rules, thresholds from policy.toml</small></h2>
+    <div class="row">
+      <div class="stage"><span class="n">3</span><span class="name">Validate extraction</span> <span class="tag rules">RULES</span>
+        <div class="what">Can we trust what was read?</div></div>
+      <ul class="checks">
+        <li class="h">It is a tax invoice <code>EXT-NOT-INVOICE</code></li>
+        <li class="h">Mandatory fields present <code>EXT-MISSING-FIELD</code></li>
+        <li class="h">GSTIN check digit, dates, amounts parse <code>EXT-FORMAT</code></li>
+        <li class="h">Date not in the future, not over a year old <code>EXT-DATE-RANGE</code></li>
+        <li class="h">Line math, subtotal + GST = total (&plusmn;&#8377;1) <code>EXT-MATH</code></li>
+        <li class="h">Billed to our company's GSTIN <code>EXT-BILL-TO</code></li>
+        <li class="h">Key values found in the PDF text (text PDFs) <code>EXT-UNGROUNDED</code></li>
+        <li class="h">AI flagged fields as unclear <code>EXT-LOW-CONFIDENCE</code></li>
+      </ul>
+    </div>
+    <div class="down">&darr;</div>
+    <div class="row">
+      <div class="stage"><span class="n">4</span><span class="name">Vendor check</span> <span class="tag rules">RULES</span>
+        <div class="what">Who is asking to be paid?</div></div>
+      <ul class="checks">
+        <li class="h">Vendor found by GSTIN <code>VEN-UNKNOWN</code> <code>VEN-NO-GSTIN</code></li>
+        <li class="h">GSTIN registered to that vendor <code>VEN-GSTIN-NOT-ON-FILE</code></li>
+        <li class="r">Vendor not blocked <code>VEN-BLOCKED</code></li>
+        <li class="h">Vendor active <code>VEN-INACTIVE</code></li>
+        <li class="h">Bank account + IFSC match the vendor master <code>BANK-MISMATCH</code></li>
+        <li class="h">Bank details on file to compare <code>BANK-NO-MASTER</code></li>
+      </ul>
+    </div>
+    <div class="down">&darr;</div>
+    <div class="row">
+      <div class="stage"><span class="n">5</span><span class="name">Duplicate check</span> <span class="tag rules">RULES</span>
+        <div class="what">Have we seen this before?</div></div>
+      <ul class="checks">
+        <li class="r">Same vendor + normalised number (INV-0042 = INV42) <code>DUP-EXACT</code></li>
+        <li class="r">Same number was rejected before (resubmission) <code>DUP-PREVIOUSLY-REJECTED</code></li>
+        <li class="h">Same total + PO within 30 days, new number <code>DUP-SUSPECT</code></li>
+        <li class="h">Recurring PO: same service month billed twice <code>DUP-PERIOD</code></li>
+        <li class="h">Number already used with a different total <code>DUP-NUMBER-CONFLICT</code></li>
+        <li class="h">A copy is already waiting for review <code>DUP-IN-QUEUE</code></li>
+      </ul>
+    </div>
+    <div class="down">&darr;</div>
+    <div class="row">
+      <div class="stage"><span class="n">6</span><span class="name">PO match</span> <span class="tag rules">RULES</span>
+        <div class="what">Was this ordered?</div></div>
+      <ul class="checks">
+        <li class="h">PO quoted ("no PO, no pay") <code>PO-MISSING</code></li>
+        <li>No PO: suggest the likely PO with evidence</li>
+        <li class="h">PO exists <code>PO-NOT-FOUND</code> and is open <code>PO-CLOSED</code></li>
+        <li class="h">PO belongs to this vendor <code>PO-VENDOR-MISMATCH</code></li>
+        <li class="h">Currency matches (INR) <code>CUR-MISMATCH</code></li>
+      </ul>
+    </div>
+    <div class="down">&darr;</div>
+    <div class="row">
+      <div class="stage"><span class="n">7</span><span class="name">Reconcile vs PO</span> <span class="tag rules">RULES</span>
+        <div class="what">Line by line, and against what's already billed</div></div>
+      <ul class="checks">
+        <li class="h">Each line matched: item code, else description &ge; 80% <code>LINE-UNMATCHED</code></li>
+        <li class="h">Price over PO by more than min(2%, &#8377;500) <code>TOL-PRICE</code></li>
+        <li class="h">Price more than 10% under the PO <code>TOL-UNDER</code></li>
+        <li class="h">GST rate matches the PO line <code>TAX-RATE</code></li>
+        <li class="h">CGST+SGST (same state) vs IGST (other state) <code>TAX-TYPE</code></li>
+        <li class="h">This bill + earlier approved bills &le; PO quantity (ledger) <code>LEDGER-OVERRUN</code></li>
+      </ul>
+    </div>
+  </div>
+  <div class="down">&darr;</div>
+
+  <!-- ===== Phase 3 ===== -->
+  <div class="phase">
+    <h2>3. Deciding</h2>
+    <div class="row">
+      <div class="stage"><span class="n">8</span><span class="name">Decide</span> <span class="tag rules">RULES</span>
+        <div class="what">Any reject = Reject. Else any hold = Hold. Else Approve.</div></div>
+      <ul class="checks one">
+        <li>On Approve, the verdict and the PO ledger draw-down are saved in one transaction</li>
+        <li class="h">Another invoice drew down the same PO meanwhile: held to re-check <code>LEDGER-CHANGED</code></li>
+      </ul>
+    </div>
+    <div class="down">&darr;</div>
+    <div class="row">
+      <div class="stage ai"><span class="n">9</span><span class="name">Explain</span> <span class="tag ai">AI</span>
+        <div class="what">Plain-English reason + next step</div></div>
+      <ul class="checks one">
+        <li>Written only from the rule results (grounded); can't change the verdict</li>
+        <li>If the AI fails, a template writes it instead</li>
+      </ul>
+    </div>
+    <div class="down">&darr;</div>
+    <div class="row">
+      <div class="stage"><span class="n">10</span><span class="name">Record</span>
+        <div class="what">Run saved: every stage, rule and piece of evidence</div></div>
+      <ul class="checks one">
+        <li>Each stage is saved as it finishes and streamed live to the screen (SSE)</li>
+      </ul>
+    </div>
+  </div>
+  <div class="down">&darr;</div>
+
+  <div class="outcomes">
+    <div class="out approve"><h3>Approve</h3><p>Every check passed. PO balance drawn down in the append-only ledger. Release for payment on the due date.</p></div>
+    <div class="out hold"><h3>Hold</h3><p>Something needs a person: suspected duplicate, no PO, price or quantity over, bank change, misread. Goes to the review queue.</p></div>
+    <div class="out reject"><h3>Reject</h3><p>Exact duplicate, same file again, or blocked vendor. Not payable; return to the vendor.</p></div>
+  </div>
+  <div class="review">
+    <h3>Human review of a Hold <span class="tag human">PERSON</span></h3>
+    <ul>
+      <li><b>Approve</b> with name + note. Still blocked if it would overrun the PO.</li>
+      <li><b>Reject</b> with name + note.</li>
+      <li><b>Confirm the suggested PO</b> (no-PO invoices): every rule runs again against that PO, then decides.</li>
+      <li>The system's original verdict is never overwritten; the reviewer's decision is recorded next to it.</li>
+    </ul>
+  </div>
+  <p class="principle"><b>Core principle:</b> the AI reads and explains; the rules decide. When in doubt, fail closed to Hold.</p>
+</div>
+</body>
+</html>

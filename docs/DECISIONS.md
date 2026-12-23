@@ -687,6 +687,12 @@ All text versions are ≥ 4.8:1 on paper.
 
 **Follow-up (23 Dec, Rishi), home page:** no sample is shown twice. The edge-case section keeps its 4 cases (samples 02, 03, 05, 06, 07). The slips section is now "Prepared invoices" ("other situations it handles") and shows only the other 5 (01, 04, 08, 09, 10), numbered 1–5. Edge cases point to "prepared invoice 1/2" as their prerequisites.
 
+**Follow-up (23 Dec, Rishi), hero and future scope:**
+- The hero copy was rewritten in plainer words.
+- A one-line "Future scope" (email intake, three-way match) was added under the checks.
+- A small "Read from email inbox · Future scope" button beside "Choose a file" opens a list of the planned next steps. It is clearly labelled as not built.
+- Phone fixes: run-page tabs and the header are tighter below `sm`, so 360 px screens don't scroll sideways.
+
 **Next.js 16 note:** with `cacheComponents` on, components that read the URL (`usePathname`, `useParams`) must sit inside `<Suspense>`. The header and run view are wrapped accordingly.
 
 **Design self-critique fixes (from screenshots via headless Edge + Playwright, dev-only):**
@@ -727,5 +733,7 @@ All text versions are ≥ 4.8:1 on paper.
   - `requirements-dev.txt` adds uvicorn, reportlab, pytest and playwright. Vercel runs the app without uvicorn.
 - **Secrets:** env vars in the Vercel dashboard. Locally, `app/config.py` still reads the repo-root `.env`; on Vercel that file doesn't exist and is ignored.
 - **Database:** stays on the Neon **pooled** URL. Prepared statements are already off for PgBouncer transaction mode.
+
+**After the live test (23 Dec):** the raw AI extraction in stage S2's output is masked before it leaves the server (`stage_dict` → `mask_account`). The database keeps the real number because review re-checks need it.
 
 **Trade-off accepted:** CORS allows one origin (`FRONTEND_ORIGIN`, the production frontend URL), so Vercel preview deployments of the frontend can't call the backend. That's fine for a single demo link.

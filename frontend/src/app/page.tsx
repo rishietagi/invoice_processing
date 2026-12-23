@@ -2,18 +2,28 @@
 
 import { useEffect, useRef, useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
-import { Check, FileUp, ScanLine } from "lucide-react";
+import { Check, FileUp, Mail, ScanLine } from "lucide-react";
 import { api, rupees, type Sample, type Verdict } from "@/lib/api";
 import { cn } from "@/lib/utils";
 
 const MAX_MB = 4;
 
 const CHECKS = [
-  "Matches its purchase order, line by line",
-  "Comes from a known vendor, paid to the account on file",
-  "Has not been paid before, under any number",
-  "Totals and GST add up to the rupee",
+  "Prices and quantities match the purchase order",
+  "The vendor is known and the bank account matches our records",
+  "It isn't a copy of an invoice we've already paid",
+  "Totals and GST add up",
 ];
+
+// Not built yet. Shown so the reviewer can see where this goes next (PLAN.md "Parked ideas").
+const FUTURE_SCOPE = [
+  ["Read invoices from email", "Watch the AP inbox and check each PDF attachment as it arrives, no upload needed."],
+  ["Three-way match", "Check what was billed against the goods receipt (what actually arrived), not only the PO."],
+  ["Approval limits", "Invoices above a set amount need a manager's sign-off as well."],
+  ["Fix a misread field", "A reviewer corrects a field the AI misread, with a note, and every rule runs again."],
+  ["Second read for scans", "Two independent AI reads of a scan must agree before anything is trusted."],
+  ["Queue and worker", "Move checking off the web request onto a job queue for high volume."],
+] as const;
 
 const EXPECT: Record<Sample["expected"], Verdict> = { Approve: "approve", Hold: "hold", Reject: "reject" };
 
@@ -82,6 +92,7 @@ export default function CheckInvoicePage() {
   const [navigating, startNavigation] = useTransition();
   const [error, setError] = useState<string | null>(null);
   const [dragging, setDragging] = useState(false);
+  const [showFuture, setShowFuture] = useState(false);
   const input = useRef<HTMLInputElement>(null);
 
   useEffect(() => {
@@ -128,11 +139,12 @@ export default function CheckInvoicePage() {
       <section className="grid items-center gap-12 py-12 lg:grid-cols-[minmax(0,7fr)_minmax(0,5fr)] lg:py-16">
         <div className="max-w-[40rem]">
           <h1 className="font-display text-[2.6rem] font-medium leading-[1.08] text-ink sm:text-[3.4rem]">
-            Every supplier invoice, checked before it&apos;s paid.
+            Check a supplier invoice before you pay it.
           </h1>
           <p className="mt-5 max-w-[34rem] text-lg leading-relaxed text-ink-2">
-            Drop in an invoice and watch it go through eleven checks. The AI only reads the page. Every
-            decision comes from your rules, with the evidence shown.
+            Upload a PDF invoice. It gets compared with the purchase order and the vendor&apos;s records, then
+            approved, held for someone to look at, or rejected. AI is used only to read the document. The
+            decision comes from fixed rules, and each rule shows what it checked.
           </p>
           <ul className="mt-6 grid gap-x-6 gap-y-2 sm:grid-cols-2">
             {CHECKS.map((c) => (
@@ -142,7 +154,10 @@ export default function CheckInvoicePage() {
               </li>
             ))}
           </ul>
-
+          <p className="mt-6 max-w-[34rem] text-sm text-ink-2">
+            <span className="font-semibold text-ink">Future scope:</span> reading invoices straight from the AP
+            email inbox, and three-way matching against goods receipts.
+          </p>
         </div>
 
         <div>
@@ -169,16 +184,41 @@ export default function CheckInvoicePage() {
               <span className="block font-semibold text-ink">Drop a PDF invoice here</span>
               <span className="block text-sm text-ink-2">Text PDFs and scans both work, up to {MAX_MB} MB.</span>
             </span>
-            <button
-              type="button"
-              onClick={() => input.current?.click()}
-              disabled={busy !== null || navigating}
-              className="inline-flex h-10 items-center justify-center rounded-md bg-ink px-5 text-sm font-semibold text-sheet transition-colors hover:bg-ink/90 disabled:opacity-60"
-            >
-              {busy === "upload" ? "Uploading…" : navigating ? "Opening…" : "Choose a file"}
-            </button>
+            <div className="flex flex-wrap items-center gap-3">
+              <button
+                type="button"
+                onClick={() => input.current?.click()}
+                disabled={busy !== null || navigating}
+                className="inline-flex h-10 items-center justify-center rounded-md bg-ink px-5 text-sm font-semibold text-sheet transition-colors hover:bg-ink/90 disabled:opacity-60"
+              >
+                {busy === "upload" ? "Uploading…" : navigating ? "Opening…" : "Choose a file"}
+              </button>
+              <button
+                type="button"
+                aria-expanded={showFuture}
+                aria-controls="future-scope"
+                onClick={() => setShowFuture((v) => !v)}
+                className="inline-flex h-10 items-center gap-2 rounded-md border border-rule-strong bg-sheet px-4 text-sm font-medium text-ink-2 hover:border-ink hover:text-ink"
+              >
+                <Mail aria-hidden className="size-4" />
+                Read from email inbox
+                <span className="rounded-full bg-rule px-2 py-0.5 text-[11px] font-semibold text-ink-2">Future scope</span>
+              </button>
+            </div>
             <input ref={input} type="file" accept="application/pdf" className="sr-only" onChange={(e) => onFile(e.target.files?.[0])} />
           </div>
+          {showFuture && (
+            <div id="future-scope" className="mt-4 rounded-lg border border-rule bg-sheet p-5">
+              <p className="text-sm font-semibold text-ink">Not built yet. These are the next steps:</p>
+              <ul className="mt-3 space-y-2.5">
+                {FUTURE_SCOPE.map(([title, text]) => (
+                  <li key={title} className="text-sm">
+                    <span className="font-medium text-ink">{title}.</span> <span className="text-ink-2">{text}</span>
+                  </li>
+                ))}
+              </ul>
+            </div>
+          )}
           {error && (
             <p role="alert" className="mt-4 border-l-2 border-reject pl-3 text-sm text-reject">
               {error}
